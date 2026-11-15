@@ -39,21 +39,52 @@ namespace LegendaryExplorer.Tools.TextureStudio
             set => SetProperty(ref _isExpanded, value);
         }
 
-        private bool _isFilterVisible = true;
-        public bool IsFilterVisible
+        private bool _isFilteredOut;
+        /// <summary>
+        /// If this node is hidden by the tree search filter
+        /// </summary>
+        public bool IsFilteredOut
         {
-            get => _isFilterVisible;
-            set => SetProperty(ref _isFilterVisible, value);
+            get => _isFilteredOut;
+            set => SetProperty(ref _isFilteredOut, value);
+        }
+
+        /// <summary>
+        /// Filters this node and its children by keyword and optional texture metadata.
+        /// </summary>
+        public bool ApplyFilter(string searchText, Func<TextureMapMemoryEntryWPF, string, bool> matchesTextureKeyword,
+            Predicate<TextureMapMemoryEntryWPF> textureFilter, bool parentMatched = false)
+        {
+            bool keywordMatched = parentMatched || string.IsNullOrEmpty(searchText)
+                                  || ObjectName.Contains(searchText, StringComparison.OrdinalIgnoreCase)
+                                  || (IsTexture && matchesTextureKeyword(this, searchText));
+            bool selfMatched = keywordMatched && (textureFilter == null || (IsTexture && textureFilter(this)));
+
+            bool childMatched = false;
+            foreach (var child in Children.OfType<TextureMapMemoryEntryWPF>())
+            {
+                // Must visit every child so each one updates its own visibility
+                childMatched |= child.ApplyFilter(searchText, matchesTextureKeyword, textureFilter, keywordMatched);
+            }
+
+            if (!selfMatched && childMatched)
+            {
+                // Only a descendant matched, so open this node to reveal it
+                IsExpanded = true;
+            }
+
+            IsFilteredOut = !(selfMatched || childMatched);
+            return !IsFilteredOut;
         }
 
         public void OnIsExpandedChanged()
         {
-            Debug.WriteLine($"IsExpanded: {IsExpanded} {InstancedFullPath}");
+            Debug.WriteLine($"IsExpanded: {IsExpanded} {MemoryFullPath}");
         }
 
         public void OnIsSelectedChanged()
         {
-            Debug.WriteLine($"IsSelected: {IsSelected} {InstancedFullPath}");
+            Debug.WriteLine($"IsSelected: {IsSelected} {MemoryFullPath}");
         }
 
         // Todo: Add cubemap icon
