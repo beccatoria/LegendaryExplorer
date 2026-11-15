@@ -13,7 +13,7 @@ using Color = System.Windows.Media.Color;
 
 namespace LegendaryExplorer.Tools.InterpEditor
 {
-    public sealed partial class InterpData
+    public sealed class InterpData
     {
         public ExportEntry Export;
 
@@ -31,13 +31,12 @@ namespace LegendaryExplorer.Tools.InterpEditor
                 {
                     var group = new InterpGroup(groupExport);
                     Groups.Add(group);
-                    group.Parent = this;
                 }
             }
         }
     }
 
-    public partial class InterpGroup : NotifyPropertyChangedBase
+    public class InterpGroup : NotifyPropertyChangedBase
     {
         public ExportEntry Export { get; }
 
@@ -75,7 +74,6 @@ namespace LegendaryExplorer.Tools.InterpEditor
                 foreach (ExportEntry trackExport in trackExports)
                 {
                     InterpTrack track = InterpTrack.CreateInterpTrackForExport(trackExport);
-                    track.Group = this;
                     Tracks.Add(track);
                 }
             }
@@ -107,11 +105,9 @@ namespace LegendaryExplorer.Tools.InterpEditor
         }
     }
 
-    public abstract partial class InterpTrack : NotifyPropertyChangedBase
+    public abstract class InterpTrack : NotifyPropertyChangedBase
     {
         public ExportEntry Export { get; }
-
-        public InterpGroup Group { get; set; }
 
         private string _trackTitle;
         public string TrackTitle
@@ -860,7 +856,7 @@ namespace LegendaryExplorer.Tools.InterpEditor
         public override void InsertKey(float time) =>
             InsertKeyInArray("FaceFXSeqs", time, "StartTime", Export.ClassName);
     }
-    public partial class InterpTrackAnimControl : InterpTrack
+    public class InterpTrackAnimControl : InterpTrack
     {
         public InterpTrackAnimControl(ExportEntry export) : base(export)
         {
@@ -889,7 +885,7 @@ namespace LegendaryExplorer.Tools.InterpEditor
         public override void InsertKey(float time) =>
             InsertKeyInArray("AnimSeqs", time, "StartTime", Export.ClassName);
     }
-    public partial class InterpTrackMove : InterpTrack
+    public class InterpTrackMove : InterpTrack
     {
         public InterpTrackMove(ExportEntry export) : base(export)
         {

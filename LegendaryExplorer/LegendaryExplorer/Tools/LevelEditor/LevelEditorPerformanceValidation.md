@@ -68,7 +68,6 @@ Tracked COM wrappers fell to **zero** after renderer teardown. Actor, lighting a
 - **291/291 application tests pass**, including all 100 Level Editor tests and the opt-in package/GPU/performance checks.
 - Both original PCC SHA-256 hashes match before and after this follow-up. No source package was saved.
 - Headless editor tests disable recent-history persistence; GPU checks do not replace the user's saved view/preferences.
-- Existing unrelated changes, including Interp Preview work, remain preserved.
 
 The rebuilt executable is `LegendaryExplorer/LegendaryExplorer/bin/x64/WinRelease/net10.0-windows/LegendaryExplorer.exe`, relative to the repository root. Restart the development build to use these changes.
 

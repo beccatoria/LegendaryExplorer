@@ -31,9 +31,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
 using System.Windows.Threading;
-using InterpPreviewLauncherRequest = LegendaryExplorer.Tools.InterpEditor.InterpPreviewLauncherRequest;
-using InterpPreviewWindowResolver = LegendaryExplorer.Tools.InterpEditor.InterpPreviewWindowResolver;
-using InterpPreviewShellWindow = LegendaryExplorer.Tools.InterpEditor.InterpPreviewShellWindow;
 
 namespace LegendaryExplorer.Tools.LevelEditor;
 
@@ -153,7 +150,6 @@ public sealed class ActorTransformGroup
 
 public partial class LevelEditor : NotifyPropertyChangedWindowBase, IActorEditorContext
 {
-    private InterpPreviewShellWindow _interpPreviewWindow;
 
     private static readonly Regex CoordinatePasteRegex = new(@"([XYZ])\s*=\s*(-?\d+(?:[\.,]\d+)?)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static Vector3? copiedCoordinates;
@@ -1454,7 +1450,6 @@ public partial class LevelEditor : NotifyPropertyChangedWindowBase, IActorEditor
     public ICommand UngroupActorsCommand { get; set; }
     public ICommand ReselectGroupCommand { get; set; }
     public ICommand TransformNudgeCommand { get; set; }
-    public ICommand OpenInInterpPreviewCommand { get; set; }
     private void LoadCommands()
     {
         OpenFileCommand = new GenericCommand(OpenFile);
@@ -1496,7 +1491,6 @@ public partial class LevelEditor : NotifyPropertyChangedWindowBase, IActorEditor
             }
         }, () => PackageIsLoaded() && SelectedActor is not null);
         OpenRecentSetCommand = new RelayCommand(obj => { if (obj is RecentFileSet set) OpenRecentFileSet(set); });
-        OpenInInterpPreviewCommand = new GenericCommand(OpenInInterpPreview, PackageIsLoaded);
         UndoCommand = new GenericCommand(Undo, () => UndoHistory.CanUndo);
         RedoCommand = new GenericCommand(Redo, () => UndoHistory.CanRedo);
         ToggleOrthoViewCommand = new GenericCommand(() => IsOrthographicView = !IsOrthographicView, CanUseSingleKeyShortcut);
@@ -1618,114 +1612,6 @@ public partial class LevelEditor : NotifyPropertyChangedWindowBase, IActorEditor
             _ => EWidgetAxis.None
         };
         return axis is not EWidgetAxis.None;
-    }
-
-    private async void OpenInInterpPreview()
-    {
-        InterpPreviewShellWindow preview = null;
-        LegendaryExplorer.Tools.InterpEditor.InterpPreviewLauncherResult result = null;
-        try
-        {
-            if (OpenFiles.Count == 0)
-            {
-                return;
-            }
-
-            preview = GetOrCreateInterpPreviewWindow();
-            List<string> paths = OpenFiles
-                .Select(f => f.FilePath)
-                .Where(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            if (paths.Count == 0)
-            {
-                StatusBar_LeftMostText.Text = "Interp Preview: no valid level files to load.";
-                return;
-            }
-
-            result = await preview.ExecuteLauncherRequestAsync(new InterpPreviewLauncherRequest(paths)
-            {
-                ReplaceOnFirstLevel = true
-            }).ConfigureAwait(true);
-
-            preview.TryPublishResult(result, () =>
-            {
-
-                StatusBar_LeftMostText.Text = result.HadFailure
-                    ? $"Interp Preview loaded {result.LoadedCount}/{result.TotalCount} level(s)."
-                    : $"Interp Preview loaded {result.LoadedCount} level(s).";
-
-                BringPreviewToFront(preview, result);
-            });
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine(ex);
-            if (preview is null)
-                MessageBox.Show($"Unable to open Interp Preview:\n{ex.Message}", "Interp Preview", MessageBoxButton.OK, MessageBoxImage.Error);
-            else
-                preview.TryPublishResult(result, () => StatusBar_LeftMostText.Text = $"Interp Preview: {ex.Message}");
-        }
-    }
-
-    private InterpPreviewShellWindow GetOrCreateInterpPreviewWindow()
-    {
-        InterpPreviewShellWindow resolved = InterpPreviewWindowResolver.ResolveOrCreate(
-            _interpPreviewWindow,
-            InterpPreviewShellWindow.TryGetOpenWindow(),
-            () =>
-            {
-                var created = new InterpPreviewShellWindow
-                {
-                    ShowActivated = false
-                };
-                created.Show();
-                return created;
-            },
-            window => window is { IsUsable: true },
-            window =>
-            {
-                if (window is not null && window.WindowState == WindowState.Minimized)
-                {
-                    window.WindowState = WindowState.Normal;
-                }
-            });
-
-        if (resolved is not null)
-        {
-            _interpPreviewWindow = resolved;
-        }
-
-        return _interpPreviewWindow;
-    }
-
-    private void BringPreviewToFront(InterpPreviewShellWindow preview, LegendaryExplorer.Tools.InterpEditor.InterpPreviewLauncherResult result)
-    {
-        if (preview is null)
-        {
-            return;
-        }
-
-        void ActivatePreviewWindow()
-        {
-            preview.TryPublishResult(result, () =>
-            {
-
-                if (preview.WindowState == WindowState.Minimized)
-                {
-                    preview.WindowState = WindowState.Normal;
-                }
-
-                bool wasTopmost = preview.Topmost;
-                preview.Topmost = true;
-                preview.Activate();
-                preview.Focus();
-                preview.Topmost = wasTopmost;
-            });
-        }
-
-        Dispatcher.BeginInvoke(new Action(ActivatePreviewWindow), DispatcherPriority.ApplicationIdle);
     }
 
     #endregion

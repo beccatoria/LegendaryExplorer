@@ -12,7 +12,6 @@ using LegendaryExplorer.Tools.PackageEditor;
 using LegendaryExplorer.Tools.Sequence_Editor;
 using LegendaryExplorer.Tools.Soundplorer;
 using LegendaryExplorer.Tools.TlkManagerNS;
-using LegendaryExplorer.Tools.LevelEditor;
 using LegendaryExplorer.UnrealExtensions;
 using LegendaryExplorer.UnrealExtensions.Classes;
 using LegendaryExplorer.UserControls.SharedToolControls;
@@ -71,181 +70,6 @@ namespace LegendaryExplorer.DialogueEditor
             {
                 index = i;
             }
-        }
-
-        private async void OpenInInterpPreview_Clicked(ConversationExtended conversation, DialogueNodeExtended node)
-        {
-            InterpPreviewShellWindow preview = null;
-            InterpPreviewLauncherResult result = null;
-            try
-            {
-                preview = GetOrCreateInterpPreviewWindow();
-                bool hasLoadedLevels = preview.LoadedLevelCount > 0;
-
-                IReadOnlyList<string> levelPaths = ResolveLevelFilePathsForPreview();
-                InterpPreviewLauncherRequest request = new(levelPaths)
-                {
-                    ReplaceOnFirstLevel = !hasLoadedLevels,
-                    Conversation = conversation,
-                    Node = node,
-                    EnsurePlayerContext = true,
-                    ResolveDialogue = true
-                };
-
-                result = await preview.ExecuteLauncherRequestAsync(request).ConfigureAwait(true);
-                preview.TryPublishResult(result, () =>
-                {
-                    if (result.Outcome == InterpPreviewLauncherOutcome.Failed)
-                    {
-                        StatusText = result.Message ?? "Interp Preview could not complete this request. See Diagnostics.";
-                        BringPreviewToFront(preview, result);
-                        return;
-                    }
-                    if (levelPaths.Count > 0)
-                    {
-                        if (hasLoadedLevels)
-                        {
-                            StatusText = result.HadFailure
-                                ? $"Interp Preview reused existing scene and attempted to add {result.LoadedCount}/{result.TotalCount} level files."
-                                : $"Interp Preview reused existing scene and added {result.LoadedCount} level files.";
-                        }
-                        else
-                        {
-                            StatusText = result.HadFailure
-                                ? $"Interp Preview auto-load: loaded {result.LoadedCount}/{result.TotalCount} level files."
-                                : $"Interp Preview auto-load: loaded {result.LoadedCount} level files.";
-                        }
-                    }
-                    else
-                    {
-                        StatusText = "Interp Preview auto-load: no level path resolved. Use Open Level in Interp Preview.";
-                    }
-
-                    if (result.DialogueResolution is not { HasPreviewData: true })
-                    {
-                        MessageBox.Show("Interp Preview could not resolve InterpData for the selected node. See Diagnostics panel in Interp Preview for details.", "Interp Preview", MessageBoxButton.OK, MessageBoxImage.Information);
-                    }
-
-                    BringPreviewToFront(preview, result);
-                });
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine(ex);
-                if (preview is null)
-                    MessageBox.Show($"Unable to open Interp Preview:\n{ex.Message}", "Interp Preview", MessageBoxButton.OK, MessageBoxImage.Error);
-                else
-                    preview.TryPublishResult(result, () => StatusText = $"Interp Preview: {ex.Message}");
-            }
-        }
-
-        private InterpPreviewShellWindow GetOrCreateInterpPreviewWindow()
-        {
-            return InterpPreviewWindowResolver.ResolveOrCreate(
-                current: null,
-                existing: InterpPreviewShellWindow.TryGetOpenWindow(),
-                factory: () =>
-                {
-                    InterpPreviewShellWindow preview = new InterpPreviewShellWindow
-                    {
-                        ShowActivated = false
-                    };
-                    preview.Show();
-                    return preview;
-                },
-                isUsable: window => window is { IsUsable: true },
-                normalize: window =>
-                {
-                    if (window is not null && window.WindowState == WindowState.Minimized)
-                    {
-                        window.WindowState = WindowState.Normal;
-                    }
-                });
-        }
-
-        private void BringPreviewToFront(InterpPreviewShellWindow preview, InterpPreviewLauncherResult result)
-        {
-            if (preview is null)
-            {
-                return;
-            }
-
-            void ActivatePreviewWindow()
-            {
-                preview.TryPublishResult(result, () =>
-                {
-
-                    if (preview.WindowState == WindowState.Minimized)
-                    {
-                        preview.WindowState = WindowState.Normal;
-                    }
-
-                    bool wasTopmost = preview.Topmost;
-                    preview.Topmost = true;
-                    preview.Activate();
-                    preview.Focus();
-                    preview.Topmost = wasTopmost;
-                });
-            }
-
-            Dispatcher.BeginInvoke(new Action(ActivatePreviewWindow), DispatcherPriority.ApplicationIdle);
-        }
-
-        private string ResolveLevelFilePathForPreview()
-        {
-            if (Pcc == null)
-            {
-                return null;
-            }
-
-            string packageDirectory = Path.GetDirectoryName(Pcc.FilePath);
-            if (!string.IsNullOrWhiteSpace(Level) && !string.IsNullOrWhiteSpace(packageDirectory))
-            {
-                string siblingLevelPath = Path.Combine(packageDirectory, Level);
-                if (File.Exists(siblingLevelPath))
-                {
-                    return siblingLevelPath;
-                }
-            }
-
-            string rootPath = Pcc.Game switch
-            {
-                MEGame.ME1 => ME1Directory.DefaultGamePath,
-                MEGame.ME2 => ME2Directory.DefaultGamePath,
-                MEGame.ME3 => ME3Directory.DefaultGamePath,
-                MEGame.LE1 => LE1Directory.DefaultGamePath,
-                MEGame.LE2 => LE2Directory.DefaultGamePath,
-                MEGame.LE3 => LE3Directory.DefaultGamePath,
-                _ => null
-            };
-
-            if (string.IsNullOrWhiteSpace(rootPath) || string.IsNullOrWhiteSpace(Level) || !Directory.Exists(rootPath))
-            {
-                return null;
-            }
-
-            return Directory.GetFiles(rootPath, Level, SearchOption.AllDirectories).FirstOrDefault();
-        }
-
-        private IReadOnlyList<string> ResolveLevelFilePathsForPreview()
-        {
-            List<string> levelEditorPaths = Application.Current?.Windows
-                .OfType<LevelEditor>()
-                .Where(window => window.Game == Pcc?.Game)
-                .SelectMany(window => window.OpenFiles.Select(open => open.FilePath))
-                .Where(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            if (levelEditorPaths is { Count: > 0 })
-            {
-                return levelEditorPaths;
-            }
-
-            string fallbackPath = ResolveLevelFilePathForPreview();
-            return string.IsNullOrWhiteSpace(fallbackPath)
-                ? []
-                : [fallbackPath];
         }
 
         private enum ESaveViewMode
@@ -3592,12 +3416,6 @@ namespace LegendaryExplorer.DialogueEditor
                         OpenInInterpViewer_Clicked(SelectedDialogueNode.InterpData);
                     }
                     break;
-                case "InterpPreviewLine":
-                    if (SelectedConv != null && SelectedDialogueNode != null)
-                    {
-                        OpenInInterpPreview_Clicked(SelectedConv, SelectedDialogueNode);
-                    }
-                    break;
                 default:
                     OpenInToolkit(tool);
                     break;
@@ -3622,7 +3440,6 @@ namespace LegendaryExplorer.DialogueEditor
                 "SoundP_StreamM" => SelectedDialogueNode?.WwiseStream_Male != null,
                 "SoundP_StreamF" => SelectedDialogueNode?.WwiseStream_Female != null,
                 "InterpEdLine" => SelectedDialogueNode?.InterpData != null,
-                "InterpPreviewLine" => SelectedDialogueNode != null,
                 _ => true
             };
         }

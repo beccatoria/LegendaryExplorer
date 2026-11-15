@@ -105,30 +105,6 @@ public class ActorProxy : NotifyPropertyChangedBase, IDisposable, IHitProxy
         IsDirty = false;
     }
 
-    private bool _isBeingAnimated;
-    public bool IsBeingAnimated
-    {
-        get => _isBeingAnimated;
-        private set => SetProperty(ref _isBeingAnimated, value);
-    }
-
-    private TransformSnapshot? _prematineeSnapshot;
-
-    public void BeginMatineeControl()
-    {
-        if (!_isBeingAnimated)
-            _prematineeSnapshot = SnapshotTransform();
-        IsBeingAnimated = true;
-    }
-
-    public void EndMatineeControl()
-    {
-        IsBeingAnimated = false;
-        if (_prematineeSnapshot is TransformSnapshot snap)
-            RestoreTransform(snap);
-        _prematineeSnapshot = null;
-    }
-
     protected Rotator rotation;
     protected Vector3 location;
     protected Vector3 drawScale3D;
@@ -149,8 +125,7 @@ public class ActorProxy : NotifyPropertyChangedBase, IDisposable, IHitProxy
                 if (value.Yaw != oldValue.Yaw) OnPropertyChanged(nameof(YawDegrees));
                 if (value.Roll != oldValue.Roll) OnPropertyChanged(nameof(RollDegrees));
                 UpdateLocalToWorld();
-                if (!IsBeingAnimated)
-                    IsDirty = !SnapshotTransform().Equals(_cleanSnapshot);
+                IsDirty = !SnapshotTransform().Equals(_cleanSnapshot);
             }
         }
     }
@@ -172,8 +147,7 @@ public class ActorProxy : NotifyPropertyChangedBase, IDisposable, IHitProxy
                 if (value.Y != oldValue.Y) OnPropertyChanged(nameof(YPos));
                 if (value.Z != oldValue.Z) OnPropertyChanged(nameof(ZPos));
                 UpdateLocalToWorld();
-                if (!IsBeingAnimated)
-                    IsDirty = !SnapshotTransform().Equals(_cleanSnapshot);
+                IsDirty = !SnapshotTransform().Equals(_cleanSnapshot);
             }
         }
     }
@@ -196,8 +170,7 @@ public class ActorProxy : NotifyPropertyChangedBase, IDisposable, IHitProxy
                 if (value.Y != oldValue.Y) OnPropertyChanged(nameof(YScale));
                 if (value.Z != oldValue.Z) OnPropertyChanged(nameof(ZScale));
                 UpdateLocalToWorld();
-                if (!IsBeingAnimated)
-                    IsDirty = !SnapshotTransform().Equals(_cleanSnapshot);
+                IsDirty = !SnapshotTransform().Equals(_cleanSnapshot);
             }
         }
     }
@@ -213,8 +186,7 @@ public class ActorProxy : NotifyPropertyChangedBase, IDisposable, IHitProxy
             if (SetProperty(ref drawScale, value))
             {
                 UpdateLocalToWorld();
-                if (!IsBeingAnimated)
-                    IsDirty = !SnapshotTransform().Equals(_cleanSnapshot);
+                IsDirty = !SnapshotTransform().Equals(_cleanSnapshot);
             }
         }
     }
@@ -227,8 +199,7 @@ public class ActorProxy : NotifyPropertyChangedBase, IDisposable, IHitProxy
             if (SetProperty(ref prePivot, value))
             {
                 UpdateLocalToWorld();
-                if (!IsBeingAnimated)
-                    IsDirty = !SnapshotTransform().Equals(_cleanSnapshot);
+                IsDirty = !SnapshotTransform().Equals(_cleanSnapshot);
             }
         }
     }
@@ -351,10 +322,7 @@ public class ActorProxy : NotifyPropertyChangedBase, IDisposable, IHitProxy
 
     internal void MarkDirty()
     {
-        if (!IsBeingAnimated)
-        {
-            IsDirty = true;
-        }
+        IsDirty = true;
     }
 
     protected ActorProxy(IActorEditorContext context, ExportEntry actorExport)
@@ -722,15 +690,6 @@ public class ActorProxy : NotifyPropertyChangedBase, IDisposable, IHitProxy
         return false;
     }
 
-    public virtual void SetAnimation(AnimSequence animSequence, float pos)
-    {
-        if (App.IsDebug && Debugger.IsAttached)
-        {
-            //If reached, need to add animation support for whatever kind of actor this is
-            Debugger.Break();
-        }
-    }
-
     protected void ApplyMorphFace(SkeletalMeshComponentProxy skeletalMeshComponent)
     {
         if (Properties.GetProp<ObjectProperty>("MorphHead")?.ResolveToExport(Pcc, Editor?.PackageCache) is ExportEntry morphHead)
@@ -783,11 +742,6 @@ public class SkeletalMeshActorProxy : ActorProxy
     {
         AddComponent(context.RenderContext, ref SkeletalMeshComponent);
     }
-
-    public override void SetAnimation(AnimSequence animSequence, float pos)
-    {
-        SkeletalMeshComponent?.SetAnimation(animSequence, pos);
-    }
 }
 
 public class SFXSkeletalMeshActorProxy : SkeletalMeshActorProxy
@@ -801,14 +755,6 @@ public class SFXSkeletalMeshActorProxy : SkeletalMeshActorProxy
         ApplyMorphFace(HeadMesh);
         AddComponent(context.RenderContext, ref HairMesh);
         AddComponent(context.RenderContext, ref HeadGearMesh);
-    }
-
-    public override void SetAnimation(AnimSequence animSequence, float pos)
-    {
-        base.SetAnimation(animSequence, pos);
-        HeadMesh?.SetAnimation(animSequence, pos);
-        HairMesh?.SetAnimation(animSequence, pos);
-        HeadGearMesh?.SetAnimation(animSequence, pos);
     }
 }
 
@@ -1499,14 +1445,6 @@ public class SFXStuntActorProxy : ActorProxy
         AddComponent(context.RenderContext, ref HairMesh);
         AddComponent(context.RenderContext, ref HeadGearMesh);
     }
-
-    public override void SetAnimation(AnimSequence animSequence, float pos)
-    {
-        BodyMesh?.SetAnimation(animSequence, pos);
-        HeadMesh?.SetAnimation(animSequence, pos);
-        HairMesh?.SetAnimation(animSequence, pos);
-        HeadGearMesh?.SetAnimation(animSequence, pos);
-    }
 }
 public class BioArtPlaceableProxy : ActorProxy
 {
@@ -1529,11 +1467,6 @@ public class PawnProxy : ActorProxy
     {
         AddComponent(context.RenderContext, ref Mesh);
     }
-
-    public override void SetAnimation(AnimSequence animSequence, float pos)
-    {
-        Mesh?.SetAnimation(animSequence, pos);
-    }
 }
 public class BioPawnProxy : PawnProxy
 {
@@ -1554,20 +1487,6 @@ public class BioPawnProxy : PawnProxy
         AddComponent(context.RenderContext, ref m_oFacePlateMesh);
         AddComponentArray(context.RenderContext, ref m_aoAccessories);
     }
-
-    public override void SetAnimation(AnimSequence animSequence, float pos)
-    {
-        base.SetAnimation(animSequence, pos);
-        HeadMesh?.SetAnimation(animSequence, pos);
-        m_oHairMesh?.SetAnimation(animSequence, pos);
-        m_oHeadGearMesh?.SetAnimation(animSequence, pos);
-        m_oVisorMesh?.SetAnimation(animSequence, pos);
-        m_oFacePlateMesh?.SetAnimation(animSequence, pos);
-        foreach (var accessory in m_aoAccessories)
-        {
-            accessory?.SetAnimation(animSequence, pos);
-        }
-    }
 }
 
 public abstract class CollectionActorComponentProxy : ActorProxy
@@ -1575,27 +1494,13 @@ public abstract class CollectionActorComponentProxy : ActorProxy
     public ExportEntry CollectionActorExport { get; }
 
     protected CollectionActorComponentProxy(IActorEditorContext context, StaticCollectionActor collectionActor, ExportEntry componentActor, int index)
-        : this(
-            context,
-            collectionActor.Export,
-            componentActor,
-            collectionActor.LocalToWorldTransforms[index],
-            collectionActor.GetDecomposedTransformationForIndex(index))
-    {
-    }
-
-    protected CollectionActorComponentProxy(
-        IActorEditorContext context,
-        ExportEntry collectionActorExport,
-        ExportEntry componentActor,
-        Matrix4x4 localToWorld,
-        (Vector3 location, Vector3 scale, Rotator rotation) transform) : base(componentActor)
+        : base(componentActor)
     {
         Editor = context;
-        CollectionActorExport = collectionActorExport;
+        CollectionActorExport = collectionActor.Export;
 
-        LocalToWorld = localToWorld;
-        (location, drawScale3D, rotation) = transform;
+        LocalToWorld = collectionActor.LocalToWorldTransforms[index];
+        (location, drawScale3D, rotation) = collectionActor.GetDecomposedTransformationForIndex(index);
         if (drawScale3D.X == drawScale3D.Y && drawScale3D.X == drawScale3D.Z)
         {
             drawScale = drawScale3D.X;
@@ -1633,23 +1538,6 @@ public class StaticMeshComponentActorProxy : CollectionActorComponentProxy
 {
     public StaticMeshComponentActorProxy(IActorEditorContext context, ExportEntry smcExport, StaticMeshCollectionActor smca, int smcaIndex) : base(context, smca, smcExport, smcaIndex)
     {
-        InitializeComponent(context, smcExport);
-    }
-
-    internal StaticMeshComponentActorProxy(
-        IActorEditorContext context,
-        ExportEntry collectionExport,
-        ExportEntry smcExport,
-        Matrix4x4 localToWorld,
-        Vector3 location,
-        Vector3 scale,
-        Rotator rotation) : base(context, collectionExport, smcExport, localToWorld, (location, scale, rotation))
-    {
-        InitializeComponent(context, smcExport);
-    }
-
-    private void InitializeComponent(IActorEditorContext context, ExportEntry smcExport)
-    {
         var staticMeshComponentProxy = PrimitiveComponentProxy.Create(context.RenderContext, smcExport, this);
         Components.Add(staticMeshComponentProxy);
     }
@@ -1660,23 +1548,6 @@ public class StaticLightComponentActorProxy : CollectionActorComponentProxy
     public LightComponentProxy LightComponent;
 
     public StaticLightComponentActorProxy(IActorEditorContext context, ExportEntry lightComponentExport, StaticLightCollectionActor slca, int slcaIndex) : base(context, slca, lightComponentExport, slcaIndex)
-    {
-        InitializeComponent(context, lightComponentExport);
-    }
-
-    internal StaticLightComponentActorProxy(
-        IActorEditorContext context,
-        ExportEntry collectionExport,
-        ExportEntry lightComponentExport,
-        Matrix4x4 localToWorld,
-        Vector3 location,
-        Vector3 scale,
-        Rotator rotation) : base(context, collectionExport, lightComponentExport, localToWorld, (location, scale, rotation))
-    {
-        InitializeComponent(context, lightComponentExport);
-    }
-
-    private void InitializeComponent(IActorEditorContext context, ExportEntry lightComponentExport)
     {
         IsLight = true;
         if (PrimitiveComponentProxy.Create(context.RenderContext, lightComponentExport, this) is LightComponentProxy lightComponentProxy)

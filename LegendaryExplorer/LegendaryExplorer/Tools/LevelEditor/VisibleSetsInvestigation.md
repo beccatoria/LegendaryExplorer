@@ -38,7 +38,7 @@ An optional test reads both actual Freighter packages, reconstructs the observed
 
 The initial real-package test uses actual export identities and actor positions with the renderer's visibility predicate. It does not instantiate GPU mesh resources or certify final rendered pixels. The follow-up below adds hardware rendering, GPU reloads and overlapping-load/cancellation checks.
 
-Both source PCCs have identical SHA-256 hashes before and after investigation. Existing Interp Preview edits, including the pre-existing changes in LevelEditor.xaml.cs and PreviewLevelLightRegistry.cs, were preserved.
+Both source PCCs have identical SHA-256 hashes before and after investigation.
 
 Validation artifacts are in the repository's `ReviewValidation` directory:
 

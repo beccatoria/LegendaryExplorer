@@ -563,27 +563,6 @@ public class SkeletalMeshComponentProxy : MeshComponentProxy
         Mesh?.Render(pass, context, LOD);
     }
 
-    public void SetAnimation(AnimSequence animSequence, float pos)
-    {
-        if (animPlayer is null) return;
-        if (animSequence is null)
-        {
-            if (animPlayer.HasAnimation)
-            {
-                //cancel animation, reset to ref pose
-                animPlayer.SetAnimation(null);
-                skinnedMeshRenderer.NeedsUpdate = true;
-            }
-            return;
-        }
-        if (animSequence.Name != animPlayer.AnimName)
-        {
-            animPlayer.SetAnimation(animSequence);
-        }
-        animPlayer.SetCurrentTime(pos);
-        skinnedMeshRenderer.NeedsUpdate = true;
-    }
-
     public void ApplyMorph(LegendaryExplorerCore.Unreal.Classes.BonePosition[] bonePositions, Vector3[][] morphLods)
     {
         if (Mesh is null) return;

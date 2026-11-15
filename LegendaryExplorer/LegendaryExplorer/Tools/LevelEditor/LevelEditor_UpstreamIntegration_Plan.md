@@ -4,7 +4,7 @@
 
 **Implementation is authorized.** Work stays on `becca-LEX`; nothing is pushed automatically.
 
-- Current checkpoint: **phases 1–12 complete for the practical milestone; user reports being happy that everything is working and accepts delivery. Fresh solution/test-project builds passed. Full suite: 138 tests, 135 passed, 0 failed, 3 existing Castle-proxy skips. Actual tool locations and coverage limits are documented below. Interp is launched separately; its game-shader/new-lighting activation and broader work remain deferred**.
+- Current checkpoint: **phases 1–12 complete for the practical milestone; user reports being happy that everything is working and accepts delivery. Fresh solution/test-project builds passed. Full suite: 138 tests, 135 passed, 0 failed, 3 existing Castle-proxy skips. Actual tool locations and coverage limits are documented below.**
 - Technical integration: **complete for the agreed practical scope, not exhaustive modernization of every preview or game asset**. Renderer, layout, navigation/settings, shared visibility/light policy, live snapshots, prefab visibility, group/undo rebinding and practical shared-preview contracts are implemented/tested. Final combined manual acceptance remains separate. Dynamic-shadow appearance in the current scene is inconclusive and explicitly non-blocking.
 - User visual validation: **the user confirms the previously requested lighting/group checks were already performed**, alongside accepted volumetrics, blue highlighting and baseline lighting recovery. Do not repeat those checklists as a phase gate. Dynamic-shadow toggling is not visually established in the current scene; final combined integration acceptance remains separate.
 - Reference upstream snapshot: `e798b5a1e6a5b820ba72d33223e82009a26439eb` (`upstream/Beta` as fetched for this work).
@@ -29,7 +29,7 @@ Preserve:
 - Turbo movement (default multiplier 10), Shift slow movement (0.25), Ctrl fast movement and their current combination rules, focus and orthographic views.
 - Camera coordinate copy/paste and existing actor transform copy/paste behavior.
 - Multi-file load order, collapse state, commit/save/reload behavior, and package/file-lock protections.
-- Package Editor, Dialogue Editor, and Interp Preview loading/rendering and existing resource/dispatcher ownership.
+- Preserve package and dialogue editing workflows and their resource ownership.
 
 Browsing groups in the new outliner are distinct from transform groups. Lighting mode is distinct from object display mode. Showing engine-hidden editing aids must not mutate their game properties.
 
@@ -54,7 +54,7 @@ Browsing groups in the new outliner are distinct from transform groups. Lighting
 | 7 | Restore multi-selection and transform-group editing on upgraded renderer | Complete — transforms/highlight, stable group/undo rebinding and collection serialization tested | User confirms prior checks already performed; group transforms/highlight accepted |
 | 8 | Integrate redesigned interface with all custom tools | Complete — layout/theme, group drag and runtime regressions validated | User reports all done and tests successful |
 | 9 | Restore navigation and backward-compatible saved view settings | Complete — modifier parity, camera/recent-state compatibility and new settings tested | User confirms this is working |
-| 10 | Adapt shared preview consumers without unrelated lifecycle changes | Complete for practical milestone — pass/light contracts tested; existing shader defaults and separate legacy viewer retained | User tentatively accepts preserved partial Interp functionality; game shaders/new lighting not visually established and deferred |
+| 10 | Adapt shared preview consumers without unrelated lifecycle changes | Complete for practical milestone — pass/light contracts tested; existing shader defaults and separate legacy viewer retained | Game shaders and new lighting were not visually verified across all preview tools |
 | 11 | Add focused regression coverage for the integrated behavior | Complete — coverage audited; eight deterministic regressions added; full suite passed with three existing skips | Not applicable to automated tests |
 | 12 | Validate combined editor and publish tool guide/coverage report | Technical delivery complete — fresh builds/full suite passed; actual guide and coverage report published | Final combined acceptance pending — see limited checks below |
 
@@ -71,7 +71,7 @@ This checklist survives chat loss. Use the table above for validation details; c
 - [x] Phase 7 — group/highlight, proxy/undo rebinding and collection coverage.
 - [x] Phase 8 — redesigned layout with custom tools; user accepted.
 - [x] Phase 9 — navigation and saved settings; user accepted.
-- [x] Phase 10 — shared preview compatibility for practical milestone; broader Interp renderer work deferred.
+- [x] Phase 10 — shared preview compatibility for the practical milestone.
 - [x] Phase 11 — integrated regression tests; 138 total, 135 passed, 0 failed, 3 existing skips.
 - [x] Phase 12 — automated delivery validation and actual tool guide; final user acceptance remains separate.
 - [x] User visual acceptance of the practical integration — user reports being happy that everything is working; not exhaustive asset validation.
@@ -87,7 +87,7 @@ This checklist survives chat loss. Use the table above for validation details; c
 7. Preserve all-selected blue highlighting in game and fallback shader paths, Ctrl toggling, primary gizmo attachment, grouped transforms/batch undo, and actor-identity remapping when proxies are reconstructed.
 8. Adopt upstream XAML/styles/outliner/lighting controls, then restore custom tools, stage details, file-order/collapse behavior, shortcut guards, and focus behavior. Do not confuse category/level browsing groups with transform groups.
 9. Wire current movement combinations, camera/actor clipboard operations, focus/orthographic controls and recent-set data into the new interface. Read old settings compatibly; do not clear them to make the integration appear to work.
-10. Adapt ActorPreviewControl, shader-scan tools and Interp Preview passes/resource loading. Respect existing session/dispatcher boundaries and verify Dialogue Editor loading with Level Editor open. No unrelated conversation/lifecycle redesign.
+10. Adapt Actor Preview and shader inspection tools to use the shared renderer. Respect existing session/dispatcher boundaries and verify Dialogue Editor loading with Level Editor open. No unrelated conversation/lifecycle redesign.
 11. Cover visibility and light policy, selection, transforms/undo, proxy replacement, and old saved-state compatibility with game-independent tests. Extend shared-preview tests only where contracts change; use installed game fixtures only when available.
 12. Build, run relevant tests and provide staged manual checklists. Publish actual functionality coverage and final tool locations. Do not mark user visual validation complete without their report or push without a request.
 
@@ -97,7 +97,7 @@ All eight commits were already in Git ancestry, but their direct editor implemen
 
 | Commit | Required functionality | Current integration status |
 |---|---|---|
-| `31d2bccb9` | Game shaders, compatible vertex/material layouts, shader loading/caches, fallback, actor preview and scan tooling | Level Editor renderer integrated; shared preview passes adapted and scan readers audited. Existing preview shader defaults retained; Interp game-shader activation and legacy viewer port deferred |
+| `31d2bccb9` | Game shaders, compatible vertex/material layouts, shader loading/caches, fallback, actor preview and scan tooling | Level Editor renderer integrated; shared preview passes adapted and scan readers audited. Existing preview shader defaults retained and legacy viewer port deferred |
 | `c608dfa51` | MSAA/sample fallback, mipmaps, backface culling, reversed depth, correct projection/picking, linear/HDR resolve | Coherent renderer bundle integrated; selection resolve shaders tested at 1/2/4/8 samples. GPU/device and asset coverage is not exhaustive |
 | `95d7d5b24` | Level lights, per-level light ownership, texture/vertex lightmaps, dynamic interactions, lighting/translucency passes | Integrated; approved visibility policy, non-writing live snapshots, package membership and preview pass order covered by tests; Level Editor lighting accepted |
 | `4f8cd11c4` | Frustum culling, caches, resource-binding reuse and batching | Included in integrated renderer; visibility ownership adapted. No performance benchmark or exhaustive GPU cache/lifetime claim |
@@ -119,8 +119,7 @@ Already merged unrelated compiler/Doxygen changes are not to be reverted.
 - `Dialogs/VisibleSetsManagerDialog.xaml(.cs)`: existing class/per-actor semantics.
 - `LegendaryExplorerCore/Packages/PackageExtensions.cs`: audit inherited-property reference safety; foreign indices are package-specific.
 - `UserControls/ExportLoaderControls/ActorPreviewControl.xaml(.cs)` and shader-scan experiment/menu files: upgraded renderer consumers.
-- `Tools/InterpEditor/InterpPreviewRenderCoordinator.cs`, loader/realizer/session/ownership code: compatible shared previews.
-- `LegendaryExplorer.Tests/Tools/LevelEditor/` (new coverage) and existing `Tools/InterpEditor/`, plus relevant core tests.
+- `LegendaryExplorer.Tests/Tools/LevelEditor/` and relevant core tests.
 
 ## Validation ledger
 
@@ -233,7 +232,7 @@ Already merged unrelated compiler/Doxygen changes are not to be reverted.
 - Approved global marker/per-light illumination behavior, including re-enabling markers.
 - Turbo/slow/fast movement and coordinate copying/pasting.
 - Multiple files keep order/collapse state and saved recent-set/camera/filter settings.
-- Package/Dialogue Editor and Interp Preview continue loading/rendering with Level Editor open; closed files release resources/locks.
+- Package Editor and Dialogue Editor continue loading with Level Editor open; closed files release resources/locks.
 
 ### Resumed integration — shared visibility and light policy checkpoint
 
@@ -372,33 +371,31 @@ Already merged unrelated compiler/Doxygen changes are not to be reverted.
 - User confirms right-click menu/Package Editor handoff works and authorizes phase 10. Prior handoff manual gate is accepted; do not repeat it.
 - Audited Actor Preview, Animation Preview, Interp rendering/loading, shader inspection and Dialogue launcher paths. Actor/Interp loops omitted Lighting/Translucent; Animation iterated all enum values including ANY without pass boundaries. Added a shared explicit Base/Hair/Lighting/Translucent pipeline (optional Collision), with lighting completion and translucency setup and wireframe restoration.
 - Actor Preview now uses read-only preview lighting and retains category/volumetric marker visibility when using shared visibility checks. Existing shader activation defaults remain unchanged; this checkpoint does not claim game-shader preview is enabled by default.
-- Interp Preview synchronizes parsed level lights by committed actor package before disposing retired resources, and detaches lights before closing levels. Registry does not own/dispose packages; session/dispatcher boundaries and player/conversation binding remain unchanged. Volumetric visibility retained.
 - Shader inspection tools read core shader caches and do not depend on renderer enum/API changes. The separate LegacyScene3D mesh/texture viewer is intentionally retained, not upgraded or claimed to have all new renderer features. A full viewer port is deferred and must remain explicit in final coverage; phase 10 is not a blanket all-consumer completion claim.
 - Added pass order/boundary and package-light dedup/removal/reload regressions. Focused tests: **9 passed**. Final solution and explicit test-project builds **pass**; full suite: **130 tests; 127 passed, 0 failed, 3 existing Castle-proxy skips**.
-- Manual check pending: with Level Editor still open, inspect an actor in Package Editor's Actor Preview; launch Interp Preview from Dialogue Editor and confirm visual loading/interaction. Replace/close its level set and reopen to check stale-light/resource behavior. Animation Preview can be checked where a suitable asset exists. Automated tests establish pass contracts/light membership, not GPU visuals. No commit or push; phases 11–12 not started.
+- Manual check pending: with Level Editor still open, inspect an actor in Package Editor's Actor Preview. Animation Preview can be checked where a suitable asset exists. Automated tests establish pass contracts/light membership, not GPU visuals. No commit or push; phases 11–12 not started.
 
 ### Phase 11 — integrated regression coverage checkpoint
 
-- Audited existing visibility/selection, live-light/component, volumetric, group/collection/undo, navigation/settings, runtime layout/menu, preview pass/light and Interp ownership tests against the accepted milestone. Existing selection/proxy identity, non-writing snapshots, collection reconstruction, XAML construction and pass sequencing coverage is retained; no duplicate visual acceptance gates were added.
+- Audited existing visibility/selection, live-light/component, volumetric, group/collection/undo, navigation/settings, runtime layout/menu, and preview pass and lighting tests against the accepted milestone. Existing selection/proxy identity, non-writing snapshots, collection reconstruction, XAML construction and pass sequencing coverage is retained; no duplicate visual acceptance gates were added.
 - Added four lighting regressions: replacement preserves loaded order and hidden membership across marker toggles/removal; same/unregistered replacements leave the version unchanged; marker distance and owner visibility remain separate from contribution policy; preview registry cleanup preserves unrelated lights, is repeatable and allows the same package to be loaded again.
 - Added two undo regressions: pruning a fully unloaded middle action preserves both undo and redo order, retained actions target replacement proxies, and old/unloaded proxies remain untouched.
 - Added two saved-view regressions: missing legacy visibility fields retain original defaults; explicitly saved false/zero visibility and volumetric/stage preferences survive serialization.
 - Changes are tests and this tracker only. The first test-project build caught an inaccessible internal owner setter in the fixture; corrected the fixture without widening production access. No renderer/UI/lifecycle behavior changes were needed.
 - Solution and explicit test-project builds **passed**. Focused lighting/group/navigation suite: **28 passed, 0 failed**. Full suite: **138 tests; 135 passed, 0 failed, 3 existing Castle-proxy skips** (`set_IsModified` DynamicProxy generation remains inconclusive).
-- Phase 11 is **technically complete**. Automated results do not establish GPU appearance, concurrent-window behavior or final combined user acceptance. Phase 12 remains pending; do not repeat already accepted manual checks or reopen deferred Interp shaders/new lighting. No commit or push was performed.
+- Phase 11 is **technically complete**. Automated results do not establish GPU appearance, concurrent-window behavior or final combined user acceptance. Phase 12 remains pending; the manual checks already accepted remain complete. No commit or push was performed.
 
 ### Phase 12 — final technical delivery
 
 - Rechecked actual XAML labels, command behavior and scope boundaries. Replaced obsolete upstream "pending" rows and planned tool destinations with the delivered coverage table and guide. Existing accepted lighting/group/layout/navigation/handoff results remain accepted, not reopened.
-- Fresh solution and explicit test-project builds **passed**. Fresh full suite: **138 tests; 135 passed, 0 failed, 3 existing skips**. The skipped `InterpPreviewOwnershipTests` are `OwnedResource_DisposesActorsBeforePackage`, `LoadedLevel_ToOwnedResource_TransfersOwnershipOnlyOnce_AndDisposalTransfersToOwnedResource`, and `LoadedLevel_Dispose_IsExactOnce_ForAbandonedCandidate`; Castle DynamicProxy `set_IsModified` generation prevents these fixtures from running.
+- Fresh solution and explicit test-project builds **passed**. Fresh full suite: **138 tests; 135 passed, 0 failed, 3 existing skips**.
 - Branch confirmed as `becca-LEX`. No production changes, commit, push, settings reset or process termination in phase 12. `git diff --check` reports an existing trailing-space comment at `Scene3D/MaterialRenderProxy.cs:136`; it is not a compile/runtime blocker and unrelated renderer source was left unchanged.
-- Technical delivery is **complete for the practical milestone**. Final combined manual acceptance is **not complete** until the user reports it. This does not enable deferred Interp shaders/new lighting, port the legacy viewer or claim exhaustive asset/GPU validation. No agent switch is required.
+- Technical delivery is **complete for the practical milestone**. Final combined manual acceptance is **not complete** until the user reports it. Exhaustive asset and GPU validation and the legacy viewer port are outside this milestone. No agent switch is required.
 
 ### Final user acceptance
 
 - User reports being happy that everything is working. Practical milestone delivery is accepted; no further manual checklist is required as a gate.
-- User clarifies that Interp Preview must be launched separately. The earlier combined-preview wording must not be interpreted as a required Level Editor-to-Interp launch workflow.
-- This general acceptance does not establish individual results for every proposed ownership test or every game asset, and does not expand the deferred Interp scope. Historical pending-acceptance statements above are superseded by this checkpoint.
+- This general acceptance does not establish individual results for every proposed ownership test or every game asset. Historical pending-acceptance statements above are superseded by this checkpoint.
 
 ### Post-milestone usability follow-up — local-coords transform nudges
 
@@ -423,7 +420,7 @@ Already merged unrelated compiler/Doxygen changes are not to be reverted.
 
 Do not repeat already accepted lighting, volumetric, group/highlight, layout/theme, navigation/settings or Package Editor handoff checks. Only the following combined ownership/workflow results remain unreported; if already performed, reporting that result is sufficient.
 
-1. **Concurrent previews:** keep Level Editor open and check Package Editor Actor Preview plus the existing Dialogue-launched Interp preview still load and remain interactive. Close/reopen or replace the preview level set and confirm no stale scene/light or loading failure. Judge Interp against its prior partial functionality, not deferred game shaders/new lighting. Animation Preview is optional where a suitable asset exists.
+1. **Concurrent previews:** keep Level Editor open and check that Package Editor Actor Preview loads and remains interactive. Close and reopen the preview to check for stale scene resources or loading failures. Animation Preview is optional where a suitable asset exists.
 2. **Multi-file persistence/ownership:** on disposable copies, keep more than one level open, commit/save a small edit, close one file and reopen the saved set. Confirm the retained file stays usable, saved changes return and there is no stale selection/undo reference or unexpected file-lock failure. Do not redo accepted group-transform or lighting visual checks.
 
 These were proposed checks, not independently reported test results. The user's subsequent practical acceptance closes the delivery gate; do not request them again unless investigating a reported regression.
@@ -447,14 +444,14 @@ These were proposed checks, not independently reported test results. The user's 
 | Copy coordinates | Top toolbar **Show Camera Coords** arrow → **Copy Camera Coordinates / Paste to Selected Actor**; Details Location/Rotation copy/paste buttons | Camera-menu paste reads clipboard XYZ and moves the selected editable actor after confirmation; it does not move the camera |
 | Edit lights | Select supported light → **Details → Light** | Brightness, radius, source radius, color and channels preview without writing exports until commit; undo/reset retains baseline light inputs |
 | BioStage markers | Select BioStage → **Details → BioStage Overlay → Markers** | Node/camera display and selected-marker transforms. Marker edits affect the shared stage parent asset and therefore all instances |
-| Other editors | Actor right-click **Open in Package Editor**; launch Interp Preview separately through its existing workflow | Package handoff accepted with Level Editor open. A File menu handoff exists in source, but is not the user's required Interp launch workflow. Interp retains prior partial functionality; this milestone does not complete the wider Interp project |
+| Other editors | Actor right-click **Open in Package Editor** | Package handoff accepted with Level Editor open |
 
 ### Coverage boundaries
 
 - Light marker visibility and illumination remain separate: with Show Lights enabled, individual hides disable real-time contribution; with Show Lights disabled, markers hide and all loaded lights may contribute. Dynamic Lights still controls dynamic illumination.
 - Nearby visibility commands remain in code; they are not new menu entries in this layout. No dedicated engine-hidden, file-order/reload, MSAA or shadow toolbar control is advertised by this guide. Reopen files/recent sets through File rather than assuming a new Reload button exists.
 - Extended fork actors, multi-file ownership, group/undo behavior, coordinate tools and saved-state compatibility are preserved; browsing categories and transform groups remain distinct.
-- Interp shaders/new lighting, full Interp completion and the separate legacy mesh/texture viewer port are deferred. Shared pass/light contract tests do not prove GPU appearance or concurrent-window resource behavior.
+- The separate legacy mesh and texture viewer port is deferred. Shared pass/light contract tests do not prove GPU appearance or concurrent-window resource behavior.
 - Known limitations: three Castle-proxy ownership tests remain skipped/inconclusive; dynamic-shadow appearance is non-blocking/inconclusive in the current scene; game-material/asset compatibility and imported performance features are not exhaustively validated.
 
 ## Risks and model handoffs

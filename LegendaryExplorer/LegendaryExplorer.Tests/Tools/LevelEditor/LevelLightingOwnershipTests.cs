@@ -19,32 +19,6 @@ public class LevelLightingOwnershipTests
     }
 
     [TestMethod]
-    public void PreviewRegistry_SynchronizesPackagesWithoutDuplicateOrRetiredLights()
-    {
-        using var first = MEPackageHandler.CreateMemoryEmptyPackage("PreviewFirst.pcc", MEGame.LE2);
-        using var second = MEPackageHandler.CreateMemoryEmptyPackage("PreviewSecond.pcc", MEGame.LE2);
-        var context = new LevelEditorRenderContext();
-        int loads = 0;
-        var registry = new PreviewLevelLightRegistry(context, package =>
-        {
-            loads++;
-            return [CreateLight(package, context.PackageCache)];
-        });
-        registry.Synchronize([first, first, second]);
-        Assert.HasCount(2, context.GetLights(out _));
-        registry.Synchronize([first, second]);
-        Assert.AreEqual(2, loads);
-        registry.Synchronize([second]);
-        Assert.HasCount(1, context.GetLights(out _));
-        Assert.AreSame(second, context.GetLights(out _)[0].Export.FileRef);
-        registry.Clear();
-        Assert.HasCount(0, context.GetLights(out _));
-        registry.Synchronize([first]);
-        Assert.AreEqual(3, loads);
-        registry.Clear();
-    }
-
-    [TestMethod]
     public void RemovingFileLights_RetainsOtherFilesAndChangesVersion()
     {
         using var firstPackage = MEPackageHandler.CreateMemoryEmptyPackage("FirstLevel.pcc", MEGame.LE2);
@@ -246,33 +220,6 @@ public class LevelLightingOwnershipTests
         context.RefreshLightVisibility();
         Assert.IsFalse(context.IsActorVisible(marker));
         CollectionAssert.AreEqual(new[] { light }, context.GetLights(out _));
-    }
-
-    [TestMethod]
-    public void PreviewRegistry_ClearPreservesUnrelatedLightsAndAllowsPackageReuse()
-    {
-        using var package = MEPackageHandler.CreateMemoryEmptyPackage("Registry.pcc", MEGame.LE2);
-        var context = new LevelEditorRenderContext();
-        var unrelated = CreateLight(package, context.PackageCache);
-        context.AddLights([unrelated]);
-        int loads = 0;
-        var registry = new PreviewLevelLightRegistry(context, active =>
-        {
-            loads++;
-            return [CreateLight(active, context.PackageCache)];
-        });
-        registry.Synchronize([package]);
-        Assert.HasCount(2, context.GetLights(out _));
-        registry.Clear();
-        CollectionAssert.AreEqual(new[] { unrelated }, context.GetLights(out int clearedVersion));
-        registry.Clear();
-        context.GetLights(out int unchangedVersion);
-        Assert.AreEqual(clearedVersion, unchangedVersion);
-        registry.Synchronize([package]);
-        Assert.AreEqual(2, loads);
-        Assert.HasCount(2, context.GetLights(out _));
-        registry.Clear();
-        CollectionAssert.AreEqual(new[] { unrelated }, context.GetLights(out _));
     }
 
     private sealed class MarkerActor : ActorProxy
