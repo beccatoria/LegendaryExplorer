@@ -45,7 +45,7 @@ namespace LegendaryExplorer.Tools.AssetDatabase.Scanners
                     bones = bin?.RefSkeleton.Length ?? 0;
                 }
 
-                var newMeshRec = new MeshRecord(e.ObjectNameInstanced, isSkel, e.IsMod, bones);
+                var newMeshRec = new MeshRecord(e.ObjectNameInstanced, isSkel, e.IsMod, bones) { InstancedFullPath = e.Export.InstancedFullPath };
                 newMeshRec.Usages.Add(meshUsage);
                 if (!db.GeneratedMeshes.TryAdd(e.AssetKey, newMeshRec))
                 {

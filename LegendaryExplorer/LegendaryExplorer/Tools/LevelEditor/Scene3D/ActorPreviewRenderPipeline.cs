@@ -5,14 +5,13 @@ namespace LegendaryExplorer.Tools.LevelEditor.Scene3D;
 
 public static class ActorPreviewRenderPipeline
 {
-    public static void Execute(bool showCollision, Action<RenderPass> renderPass, Action beginTranslucent, Action endLighting)
+    public static void Execute(bool showCollision, Action<RenderPass> renderPass, Action endLighting)
     {
         Span<RenderPass> passes = showCollision
-            ? [RenderPass.Base, RenderPass.Hair, RenderPass.Lighting, RenderPass.Translucent, RenderPass.Collision]
-            : [RenderPass.Base, RenderPass.Hair, RenderPass.Lighting, RenderPass.Translucent];
+            ? [RenderPass.Base, RenderPass.Hair, RenderPass.Lighting, RenderPass.Decals, RenderPass.Translucent, RenderPass.Collision]
+            : [RenderPass.Base, RenderPass.Hair, RenderPass.Lighting, RenderPass.Decals, RenderPass.Translucent];
         foreach (RenderPass pass in passes)
         {
-            if (pass == RenderPass.Translucent) beginTranslucent();
             renderPass(pass);
             if (pass == RenderPass.Lighting) endLighting();
         }
@@ -31,7 +30,7 @@ public static class ActorPreviewRenderPipeline
                     actor.Render(context, pass);
                     context.Wireframe = wireframe;
                 }
-            }, context.BeginTranslucentPass, context.EndLightingPass);
+            }, context.EndLightingPass);
         }
         finally
         {

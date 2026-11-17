@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using LegendaryExplorer.Tools.LevelEditor;
+using LegendaryExplorer.Tools.LevelEditor.Scene3D;
 using LegendaryExplorerCore;
 using LegendaryExplorerCore.Packages;
 using LegendaryExplorerCore.Unreal;
@@ -25,7 +26,7 @@ public class LevelEditorLoadWorkflowTests
     {
         await LevelEditorTestHost.RunAsync(async editor =>
         {
-            editor.UseGameShaders = false;
+            editor.RenderContext.UseGameShaders = false;
             using var package = MEPackageHandler.CreateMemoryEmptyPackage("QueuedUpdates.pcc", MEGame.LE2);
             var levelImport = new ImportEntry(package) { ObjectName = "Level", ClassName = "Class", PackageFile = "Engine" };
             package.AddImport(levelImport);
@@ -36,8 +37,7 @@ public class LevelEditorLoadWorkflowTests
             package.AddImport(sequenceImport);
             var sequence = new ExportEntry(package, null, "Sequence", properties: []) { Class = sequenceImport };
             package.AddExport(sequence);
-            var file = new OpenLevelFile(editor, package, levelExport, 0);
-            file.LightDependencies.Rebuild(levelExport.GetBinaryData<Level>(), []);
+            var file = new OpenLevelFile(editor, package, levelExport);
             package.RegisterTool(file);
             editor.OpenFiles.Add(file);
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -59,18 +59,22 @@ public class LevelEditorLoadWorkflowTests
                 file.HandleUpdate([new(PackageChange.ExportData, sequence.UIndex)]);
             });
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            var pending = (IDictionary)typeof(EditorWindow).GetField("_pendingFileUpdates", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(editor);
+            var queue = (PreviewUpdateQueue)typeof(EditorWindow).GetField("PendingPreviewUpdates", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(editor);
+            var pending = (IDictionary)typeof(PreviewUpdateQueue).GetField("Updates", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(queue);
             Assert.AreEqual(1, pending.Count);
-            Assert.AreEqual(1, ((IDictionary)pending[file]).Count);
+            Assert.AreEqual(1, ((HashSet<int>)pending[package]).Count);
             editor.RenderContext.GetLights(out int during);
             Assert.AreEqual(before, during);
             release.SetResult();
             await load;
+            await (Task)LevelEditorTestHost.Invoke(editor, "ProcessPreviewUpdatesAsync");
             Assert.AreEqual(0, pending.Count);
             editor.RenderContext.GetLights(out int after);
             Assert.AreEqual(before, after, "Unrelated Sequence updates should not rebuild lights or shaders.");
             file.Dispose();
             file.HandleUpdate([new(PackageChange.ExportData, levelExport.UIndex)]);
+            LevelEditorTestHost.Invoke(editor, "QueuePreviewUpdate", package,
+                new List<PackageUpdate> { new(PackageChange.ExportData, levelExport.UIndex) });
             Assert.AreEqual(0, pending.Count, "A late callback from a closed file must be ignored.");
         }).WaitAsync(TimeSpan.FromSeconds(15));
     }

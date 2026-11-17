@@ -3,6 +3,7 @@ using LegendaryExplorer.Tools.LevelEditor.Scene3D;
 using LegendaryExplorerCore;
 using LegendaryExplorerCore.Packages;
 using LegendaryExplorerCore.Unreal;
+using LegendaryExplorerCore.Unreal.BinaryConverters;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Numerics;
 using System.Threading.Tasks;
@@ -63,7 +64,7 @@ public class LevelLightingOwnershipTests
         var context = new LevelEditorRenderContext { ShowLights = true, UseVisibleSetOnly = true };
         var visible = CreateLight(package, context.PackageCache);
         var hidden = CreateLight(package, context.PackageCache);
-        string visibleKey = EditorVisibilityState.GetActorKey(package.FilePath, visible.VisibilityExport.UIndex);
+        string visibleKey = visible.VisibilityKey;
         context.Visibility.VisibleActorKeys.Add(visibleKey);
         context.AddLights([visible, hidden]);
         Assert.HasCount(1, context.GetLights(out int filteredVersion));
@@ -93,7 +94,7 @@ public class LevelLightingOwnershipTests
         };
         context.Camera.Position = new Vector3(10000, 10000, 10000);
         var light = CreateLight(package, context.PackageCache);
-        string key = EditorVisibilityState.GetActorKey(package.FilePath, light.VisibilityExport.UIndex);
+        string key = light.VisibilityKey;
         context.Visibility.VisibleActorKeys.Add(key);
         context.AddLights([light]);
         Assert.HasCount(1, context.GetLights(out int originalVersion));
@@ -128,17 +129,16 @@ public class LevelLightingOwnershipTests
     }
 
     [TestMethod]
-    public void LightVisibilityIdentity_UsesExplicitOwnerOrDefaultsToCollectionComponent()
+    public void LightVisibilityIdentity_UsesStandaloneParentOrCollectionComponent()
     {
         using var package = MEPackageHandler.CreateMemoryEmptyPackage("LightPolicy.pcc", MEGame.LE2);
         var context = new LevelEditorRenderContext { ShowLights = true, UseVisibleSetOnly = true };
         var collectionLight = CreateLight(package, context.PackageCache);
-        var actorExport = new ExportEntry(package, 0, "StandaloneActor", prePropBinary: new byte[4], properties: []);
-        package.AddExport(actorExport);
-        var standaloneLight = SceneLight.Create(collectionLight.Export, "PointLight", context.PackageCache,
-            Matrix4x4.Identity, actorExport);
-        Assert.AreSame(collectionLight.Export, collectionLight.VisibilityExport);
-        Assert.AreSame(actorExport, standaloneLight.VisibilityExport);
+        var actorExport = LevelLightPreviewTests.Fixture.CreateExport(package, null, "StandaloneActor", "PointLight", []);
+        var standaloneLight = CreateLight(package, context.PackageCache, actorExport);
+        Assert.AreEqual(EditorVisibilityState.GetActorKey(package.FilePath, collectionLight.Export.UIndex), collectionLight.VisibilityKey);
+        Assert.AreEqual(EditorVisibilityState.GetActorKey(package.FilePath, actorExport.UIndex), standaloneLight.VisibilityKey);
+        Assert.AreSame(standaloneLight.VisibilityKey, standaloneLight.VisibilityKey);
         context.Visibility.VisibleActorKeys.Add(EditorVisibilityState.GetActorKey(package.FilePath, actorExport.UIndex));
         context.AddLights([collectionLight, standaloneLight]);
 
@@ -148,7 +148,27 @@ public class LevelLightingOwnershipTests
     }
 
     [TestMethod]
-    public void ReplaceLight_PreservesOrderAndHiddenMembershipAcrossMarkerToggles()
+    public void DraftLights_KeepSeparateVisibilityBeforeTheyHaveComponentExports()
+    {
+        using var package = MEPackageHandler.CreateMemoryEmptyPackage("DraftVisibility.pcc", MEGame.LE2);
+        var context = new LevelEditorRenderContext { ShowLights = true, UseVisibleSetOnly = true };
+        var standIn = new ExportEntry(package, null, "None", new byte[8], binary: LightComponent.Create());
+        string firstKey = $"{package.FilePath}|draft:{System.Guid.NewGuid():N}";
+        string secondKey = $"{package.FilePath}|draft:{System.Guid.NewGuid():N}";
+        var first = SceneLight.CreateDraft(standIn, SceneLightType.Point, [], "PointLight", context.PackageCache,
+            Matrix4x4.Identity, [], firstKey);
+        var second = SceneLight.CreateDraft(standIn, SceneLightType.Point, [], "PointLight", context.PackageCache,
+            Matrix4x4.Identity, [], secondKey);
+        context.Visibility.SetActorVisibility(secondKey, true);
+        context.AddLights([first, second]);
+
+        CollectionAssert.AreEqual(new[] { second }, context.GetLights(out _));
+        Assert.AreEqual(firstKey, first.VisibilityKey);
+        Assert.AreEqual(secondKey, second.VisibilityKey);
+    }
+
+    [TestMethod]
+    public void ReplaceLights_PreservesHiddenMembershipAcrossMarkerToggles()
     {
         using var package = MEPackageHandler.CreateMemoryEmptyPackage("Replacement.pcc", MEGame.LE2);
         var context = new LevelEditorRenderContext { ShowLights = true, UseVisibleSetOnly = true };
@@ -161,13 +181,13 @@ public class LevelLightingOwnershipTests
         context.GetLights(out int beforeVersion);
         var replacement = SceneLight.Create(hidden.Export, "PointLight", context.PackageCache, Matrix4x4.Identity);
 
-        context.ReplaceLight(hidden, replacement);
+        context.ReplaceLights([hidden], [replacement]);
 
         CollectionAssert.AreEqual(new[] { first, last }, context.GetLights(out int replacedVersion));
         Assert.IsTrue(replacedVersion > beforeVersion);
         context.ShowLights = false;
         context.RefreshLightVisibility();
-        CollectionAssert.AreEqual(new[] { first, replacement, last }, context.GetLights(out _));
+        CollectionAssert.AreEquivalent(new[] { first, replacement, last }, context.GetLights(out _));
         context.ShowLights = true;
         context.RefreshLightVisibility();
         CollectionAssert.AreEqual(new[] { first, last }, context.GetLights(out _));
@@ -175,23 +195,6 @@ public class LevelLightingOwnershipTests
         context.ShowLights = false;
         context.RefreshLightVisibility();
         CollectionAssert.AreEqual(new[] { first, last }, context.GetLights(out _));
-    }
-
-    [TestMethod]
-    public void ReplaceLight_SameOrUnregisteredInstanceDoesNotChangeVersion()
-    {
-        using var package = MEPackageHandler.CreateMemoryEmptyPackage("Replacement.pcc", MEGame.LE2);
-        var context = new LevelEditorRenderContext();
-        var registered = CreateLight(package, context.PackageCache);
-        var unregistered = CreateLight(package, context.PackageCache);
-        context.AddLights([registered]);
-        var original = context.GetLights(out int beforeVersion);
-
-        context.ReplaceLight(registered, registered);
-        context.ReplaceLight(unregistered, registered);
-
-        Assert.AreSame(original, context.GetLights(out int afterVersion));
-        Assert.AreEqual(beforeVersion, afterVersion);
     }
 
     [TestMethod]
@@ -230,7 +233,7 @@ public class LevelLightingOwnershipTests
         }
     }
 
-    private static SceneLight CreateLight(IMEPackage package, PackageCache cache)
+    private static SceneLight CreateLight(IMEPackage package, PackageCache cache, ExportEntry owner = null)
     {
         var classImport = new ImportEntry(package)
         {
@@ -239,7 +242,7 @@ public class LevelLightingOwnershipTests
             PackageFile = "Engine"
         };
         package.AddImport(classImport);
-        var export = new ExportEntry(package, 0, "TestLight", prePropBinary: new byte[8], properties: []) { Class = classImport };
+        var export = new ExportEntry(package, owner, "TestLight", prePropBinary: new byte[8], properties: []) { Class = classImport };
         package.AddExport(export);
         return SceneLight.Create(export, "PointLight", cache, Matrix4x4.Identity);
     }

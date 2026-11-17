@@ -79,6 +79,28 @@ VS_OUT VSMainLEVertex(VS_IN_LEVERTEX input) {
 	return result;
 }
 
+//Terrain sections: a section-local position and its height gradient (dZ/dX, dZ/dY). The normal is the cross product of the transformed
+//grid tangents, so non-uniform terrain scale shades as it would with the transformed geometry's own normal
+struct VS_IN_TERRAIN {
+    float3 pos : POSITION0;
+    float2 gradient : TEXCOORD0;
+};
+
+VS_OUT VSMainTerrain(VS_IN_TERRAIN input) {
+	VS_OUT result = (VS_OUT)0;
+
+	result.pos = mul(float4(input.pos, 1), model);
+	result.pos = mul(result.pos, view);
+	result.pos = mul(result.pos, projection);
+
+    float3 tangentX = mul(float4(1, 0, input.gradient.x, 0), model).xyz;
+    float3 tangentY = mul(float4(0, 1, input.gradient.y, 0), model).xyz;
+    result.normal = normalize(cross(tangentX, tangentY));
+    result.color = float4(1, 1, 1, 1);
+
+	return result;
+}
+
 //UE3's default display gamma
 #define GAMMA 2.2
 
@@ -89,8 +111,10 @@ VS_OUT VSMainLEVertex(VS_IN_LEVERTEX input) {
 #define FLAG_ENABLEALPHACHANNEL (1 << 5)
 
 //level editor flags
+#define FLAG_SPRITE (1 << 26)
+#define FLAG_HIGHLIGHTED (1 << 27)
 #define FLAG_UNLIT (1 << 28)
-#define FLAG_VOLUMETRIC_TINT (1 << 27)
+#define FLAG_VOLUMETRIC_TINT (1 << 25)
 #define FLAG_WIREFRAME (1 << 29)
 #define FLAG_SELECTED (1 << 30)
 #define FLAG_PRIMITIVE (1 << 31)
@@ -143,26 +167,60 @@ PS_OUT PSMain(PS_IN input) {
 	
     if ((Flags & FLAG_SELECTED) == FLAG_SELECTED)
     {
+        result.color.b *= 2;
         if ((Flags & FLAG_WIREFRAME) == FLAG_WIREFRAME)
         {
             result.color.rgba = float4(1.0, 1.0, 0, 1.0);
         }
     }
+    else if ((Flags & FLAG_HIGHLIGHTED) == FLAG_HIGHLIGHTED)
+    {
+        //LevelEditorRenderContext.HighlightColor, which outlines highlighted meshes
+        result.color.rgb = lerp(result.color.rgb, float3(1.0, 0.62, 0.12), 0.35);
+    }
 	
 	//the second render target is used for hit testing (clicking)
-    result.hitTestID = float4(HitTestID, (Flags & FLAG_SELECTED) != 0 ? 0.0f : 1.0f);
+    result.hitTestID = float4(HitTestID, 1.0f);
 	
 	//ignore all that, and use vertex info
     if ((Flags & FLAG_PRIMITIVE) == FLAG_PRIMITIVE)
     {
         result.color = input.color;
         result.hitTestID = float4(input.hitTestID, 1.0f);
+        if ((Flags & FLAG_SPRITE) == FLAG_SPRITE)
+        {
+            //premultiplied alpha. Transparent texels are discarded, so they neither occlude nor take clicks
+            float4 sprite = textureValue;
+            clip(sprite.a - 0.5);
+            result.color = float4(sprite.rgb / sprite.a * input.color.rgb, 1.0);
+        }
     }
 
 	//The scene is rendered in linear space and gamma-encoded when resolved to the screen (see PSMainResolve).
 	//This shader's colors are already gamma-encoded, so decode them
     result.color.rgb = pow(abs(result.color.rgb), GAMMA);
 
+	return result;
+}
+
+//Terrain without its layered materials: a neutral clay color, lit from above so flat ground reads against the background
+PS_OUT PSMainTerrain(PS_IN input) {
+	PS_OUT result = (PS_OUT)0;
+	float3 toLight = normalize(float3(0.35, 0.25, 1));
+	float lambert = saturate(dot(toLight, normalize(input.normal))) * 0.7 + 0.3;
+	if ((Flags & FLAG_UNLIT) != 0) lambert = 1.0;
+	result.color = float4(float3(0.72, 0.66, 0.54) * lambert, 1.0);
+    if ((Flags & FLAG_SELECTED) == FLAG_SELECTED)
+    {
+        result.color.b *= 2;
+        if ((Flags & FLAG_WIREFRAME) == FLAG_WIREFRAME) result.color = float4(1.0, 1.0, 0, 1.0);
+    }
+    else if ((Flags & FLAG_HIGHLIGHTED) == FLAG_HIGHLIGHTED)
+    {
+        result.color.rgb = lerp(result.color.rgb, float3(1.0, 0.62, 0.12), 0.35);
+    }
+    result.hitTestID = float4(HitTestID, 1.0f);
+    result.color.rgb = pow(abs(result.color.rgb), GAMMA);
 	return result;
 }
 
@@ -224,9 +282,6 @@ PS_OUT_RESOLVE PSMainResolve(float4 pos : SV_POSITION) {
             const float WhitePoint = 1 / 0.0616082214;
             color = FilmicCurve(clamp(color, 0, WhitePoint)) / FilmicCurve(WhitePoint);
         }
-        if (LOAD_SAMPLE(ResolveHitTest, pixel, i).a < 0.5) {
-            color = lerp(saturate(color), float3(0.04, 0.25, 1.0), 0.45);
-        }
         sum += saturate(color);
     }
     result.color = float4(pow(sum / MSAA_SAMPLES, 1 / GAMMA), 1);
@@ -249,8 +304,10 @@ struct PS_OUT_HITPROXY {
 
 PS_OUT_HITPROXY PSMainHitProxy() {
 	PS_OUT_HITPROXY result;
-    //Keep scene RGB unchanged; alpha marks game-shaded pixels. Hit alpha carries selection to the final resolve.
-    result.color = float4(1, 1, 1, 2.0);
-    result.hitTestID = float4(HitProxyID, (HitProxyFlags & FLAG_SELECTED) != 0 ? 0.0f : 1.0f);
+    //rgb multiplies the scene color (selection highlight). alpha replaces it, marking the pixel as game-shaded for PSMainResolve
+    result.color = (HitProxyFlags & FLAG_SELECTED) == FLAG_SELECTED ? float4(0.8, 0.8, 1.6, 2.0)
+                 : (HitProxyFlags & FLAG_HIGHLIGHTED) == FLAG_HIGHLIGHTED ? float4(1.5, 1.1, 0.5, 2.0)
+                 : float4(1, 1, 1, 2.0);
+    result.hitTestID = float4(HitProxyID, 1.0f);
 	return result;
 }

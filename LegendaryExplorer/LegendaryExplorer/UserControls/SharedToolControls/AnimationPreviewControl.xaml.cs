@@ -443,7 +443,7 @@ public partial class AnimationPreviewControl : NotifyPropertyChangedControlBase
             _meshContext.Camera.Position = _meshPreview.LODs[0].Mesh.TransformedBounds.Origin;
         }
         ActorPreviewRenderPipeline.Execute(false, pass => _meshPreview.Render(pass, _meshContext, 0),
-            _meshContext.BeginTranslucentPass, _meshContext.EndLightingPass);
+            _meshContext.EndLightingPass);
     }
 
     #endregion

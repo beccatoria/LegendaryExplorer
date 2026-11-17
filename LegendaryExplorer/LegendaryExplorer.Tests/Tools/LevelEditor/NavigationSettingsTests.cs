@@ -1,4 +1,4 @@
-using LegendaryExplorer.Tools.LevelEditor;
+﻿using LegendaryExplorer.Tools.LevelEditor;
 using LegendaryExplorer.Tools.LevelEditor.Scene3D;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json;
@@ -14,12 +14,12 @@ public class NavigationSettingsTests
     public void MovementModifiers_PreserveShiftPriorityAndTurboCombination()
     {
         Assert.AreEqual(1f, Multiplier(ModifierKeys.None));
-        Assert.AreEqual(4f, Multiplier(ModifierKeys.Control));
-        Assert.AreEqual(0.25f, Multiplier(ModifierKeys.Shift));
-        Assert.AreEqual(0.25f, Multiplier(ModifierKeys.Control | ModifierKeys.Shift));
+        Assert.AreEqual(0.25f, Multiplier(ModifierKeys.Control));
+        Assert.AreEqual(10f, Multiplier(ModifierKeys.Shift));
+        Assert.AreEqual(10f, Multiplier(ModifierKeys.Control | ModifierKeys.Shift));
         Assert.AreEqual(10f, Multiplier(ModifierKeys.None, true));
-        Assert.AreEqual(40f, Multiplier(ModifierKeys.Control, true));
-        Assert.AreEqual(2.5f, Multiplier(ModifierKeys.Control | ModifierKeys.Shift, true));
+        Assert.AreEqual(2.5f, Multiplier(ModifierKeys.Control, true));
+        Assert.AreEqual(100f, Multiplier(ModifierKeys.Control | ModifierKeys.Shift, true));
         Assert.AreEqual(10f, Multiplier(ModifierKeys.None, true, float.NaN));
         Assert.AreEqual(10f, Multiplier(ModifierKeys.None, true, 0));
     }

@@ -1,5 +1,7 @@
 # Level Editor loading and performance follow-up — 27 October 2026
 
+This is a historical report about the fork before the Lightmass integration. Upstream's `EditableLight`, `LevelLightSet` and `PreviewUpdateQueue` now replace `LevelLightPreviewUpdater` and `LevelLightUpdateDependencies`. The measurements and test counts below apply to that earlier version, not the current renderer.
+
 The Visible Sets fix was confirmed working by the user. This follow-up addresses the loading, update and verification tasks identified in `VisibleSetsInvestigation.md`.
 
 ## Changes

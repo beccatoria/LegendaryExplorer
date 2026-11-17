@@ -1,8 +1,9 @@
-using LegendaryExplorer.Tools.LevelEditor;
+﻿using LegendaryExplorer.Tools.LevelEditor;
 using LegendaryExplorer.Tools.LevelEditor.Scene3D;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Threading;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -28,70 +29,81 @@ public class LevelEditorLayoutTests
                     new Uri("/LegendaryExplorer;component/AppResources.xaml", UriKind.Relative));
                 var editor = new LegendaryExplorer.Tools.LevelEditor.LevelEditor();
                 foreach (string name in new[] { "SceneViewer", "MeshExportsList", "ActorFilter_TextBox", "Goto_TextBox",
-                    "DisplayFilters_ComboBox", "Recents_MenuItem", "UndoMenuItem", "RedoMenuItem", "wrapPanel", "xPosUpDown", "yawUpDown" })
+                    "DisplayFilters_Menu", "ActorTransformPanel", "WelcomePanel", "Recents_MenuItem", "UndoMenuItem", "RedoMenuItem" })
                 {
                     Assert.IsNotNull(editor.FindName(name), name);
                 }
-                Assert.IsTrue(editor.UseGameShaders);
+                Assert.IsTrue(editor.RenderContext.UseGameShaders);
                 Assert.AreEqual(ViewportLightingMode.Level, editor.LightingMode);
                 Assert.IsTrue(editor.UseDynamicLighting);
                 Assert.IsTrue(editor.UseLightMaps);
-                Assert.HasCount(1, editor.ActorsView.GroupDescriptions);
+                Assert.HasCount(2, editor.ActorsView.GroupDescriptions);
                 editor.GroupActorsByCategory = true;
                 Assert.HasCount(2, editor.ActorsView.GroupDescriptions);
                 editor.GroupActorsByCategory = false;
                 Assert.HasCount(1, editor.ActorsView.GroupDescriptions);
                 foreach (Control control in new Control[] { new CheckBox(), new RadioButton(), new Button(), new ToggleButton(),
-                    new ComboBox(), new ComboBoxItem(), new Menu(), new MenuItem(), new ContextMenu(), new GroupBox(),
+                    new Menu(), new MenuItem(), new ContextMenu(),
                     new SingleUpDown(), new IntegerUpDown() })
                 {
                     control.Style = (Style)editor.FindResource(control.GetType());
                     Assert.AreEqual(Color.FromRgb(0xE2, 0xE2, 0xE2), ((SolidColorBrush)control.Foreground).Color, control.GetType().Name);
                     control.ApplyTemplate();
-                    if (control is ButtonBase or ComboBox or ComboBoxItem or GroupBox)
+                    if (control is ButtonBase)
                         Assert.IsNotNull(control.Template, control.GetType().Name);
                 }
-                var numericInput = (SingleUpDown)editor.FindName("xPosUpDown");
+                // Combo boxes use the app/Windows theme, so test the real level selector for
+                // readable contrast instead of requiring the editor's fixed text color on a detached control.
+                var placementPanel = FindLogicalChild<PlaceActorsPanel>(editor);
+                Assert.IsNotNull(placementPanel);
+                ((DockPanel)placementPanel.Content).IsEnabled = true;
+                var levelSelector = FindLogicalChild<ComboBox>(placementPanel);
+                Assert.IsNotNull(levelSelector);
+                levelSelector.Measure(new Size(240, 30));
+                levelSelector.ApplyTemplate();
+                Assert.IsNotNull(levelSelector.Template);
+                Assert.IsInstanceOfType<SolidColorBrush>(levelSelector.Foreground);
+                Color foreground = ((SolidColorBrush)levelSelector.Foreground).Color;
+                Color[] backgrounds = levelSelector.Background switch
+                {
+                    SolidColorBrush brush => [brush.Color],
+                    GradientBrush brush => brush.GradientStops.Select(stop => stop.Color).ToArray(),
+                    _ => throw new AssertFailedException($"Unsupported level-selector background: {levelSelector.Background}")
+                };
+                foreach (Color background in backgrounds)
+                {
+                    double light = Math.Max(Luminance(foreground), Luminance(background));
+                    double dark = Math.Min(Luminance(foreground), Luminance(background));
+                    Assert.IsTrue((light + 0.05) / (dark + 0.05) >= 4.5,
+                        $"The Place Actors level selector must be readable: {foreground} on {background}.");
+                }
+                var transformPanel = (TransformPanel)editor.FindName("ActorTransformPanel");
+                var numericInput = (SingleUpDown)transformPanel.FindName("xPosUpDown");
                 Assert.AreEqual(Color.FromRgb(0x1D, 0x1D, 0x1D), ((SolidColorBrush)numericInput.Background).Color);
-                Assert.IsTrue(numericInput.ShowButtonSpinner);
-                numericInput.Measure(new Size(150, 30));
-                numericInput.ApplyTemplate();
-                var textInput = (WatermarkTextBox)numericInput.Template.FindName("PART_TextBox", numericInput);
-                Assert.IsNotNull(textInput);
-                Assert.AreEqual(((SolidColorBrush)numericInput.Foreground).Color, ((SolidColorBrush)textInput.Foreground).Color);
-                var spinner = (ButtonSpinner)numericInput.Template.FindName("PART_Spinner", numericInput);
-                spinner.ApplyTemplate();
-                var decrease = (RepeatButton)spinner.Template.FindName("PART_DecreaseButton", spinner);
-                decrease.ApplyTemplate();
-                Assert.AreEqual("▾", ((TextBlock)decrease.Template.FindName("Arrow", decrease)).Text);
-                var welcome = (Border)editor.FindName("WelcomePanel");
-                Assert.AreEqual(Color.FromRgb(0x2D, 0x2D, 0x2D), ((SolidColorBrush)welcome.Background).Color);
-                Assert.AreSame(editor.FindName("ViewportOptions"), ((CheckBox)editor.FindName("TopDownToggle")).Parent);
-                Assert.AreEqual(11d, TextElement.GetFontSize((DependencyObject)editor.FindName("EditorToolbar")));
+                Assert.IsFalse(numericInput.ShowButtonSpinner);
+                Assert.AreEqual(SelectionMode.Extended, ((ListBox)editor.FindName("MeshExportsList")).SelectionMode);
+                Assert.IsNotNull(editor.GroupSelectedActorsCommand);
+                Assert.IsNotNull(editor.TransformNudgeCommand);
+                Assert.IsNotNull(editor.PasteActorCommand);
+                var welcome = (WelcomePanel)editor.FindName("WelcomePanel");
+                Assert.AreEqual(Color.FromRgb(0x1D, 0x1D, 0x1D), ((SolidColorBrush)((Border)welcome.Content).Background).Color);
                 var menu = new ContextMenu { Style = (Style)editor.FindResource(typeof(ContextMenu)) };
                 menu.ApplyTemplate();
                 Assert.IsNotNull(menu.Template);
                 var menuEntry = new MenuItem { Header = "Open in Package Editor", InputGestureText = "Ctrl+G",
-                    Template = (ControlTemplate)editor.FindResource("EditorContextMenuItem") };
+                    Style = (Style)editor.FindResource(typeof(MenuItem)) };
                 menuEntry.ApplyTemplate();
-                Assert.IsNotNull(menuEntry.Template.FindName("Chrome", menuEntry));
-                var separator = new Separator { Style = (Style)editor.FindResource(MenuItem.SeparatorStyleKey) };
-                separator.ApplyTemplate();
-                Assert.IsNotNull(separator.Template);
-                foreach (var orientation in new[] { Orientation.Vertical, Orientation.Horizontal })
-                {
-                    var scrollbar = new ScrollBar { Orientation = orientation, Maximum = 100, ViewportSize = 10,
-                        Style = (Style)editor.FindResource(typeof(ScrollBar)) };
-                    scrollbar.ApplyTemplate();
-                    var track = (Track)scrollbar.Template.FindName("PART_Track", scrollbar);
-                    Assert.AreEqual(orientation, track.Orientation);
-                    Assert.AreEqual(orientation == Orientation.Vertical, track.IsDirectionReversed);
-                    Assert.AreEqual(Color.FromRgb(0x1D, 0x1D, 0x1D), ((SolidColorBrush)scrollbar.Background).Color);
-                    Assert.AreEqual(orientation == Orientation.Vertical ? ScrollBar.PageDownCommand : ScrollBar.PageRightCommand,
-                        track.IncreaseRepeatButton.Command);
-                    track.Value = 25;
-                    Assert.AreEqual(25d, scrollbar.Value);
-                }
+                Assert.IsNotNull(menuEntry.Template.FindName("Surface", menuEntry));
+                foreach (string name in new[] { "xPosUpDown", "yPosUpDown", "zPosUpDown", "rollUpDown", "pitchUpDown", "yawUpDown", "scaleUpDown" })
+                    Assert.IsNotNull(transformPanel.FindName(name), name);
+                Assert.IsNotNull(editor.FindName("LevelLightingMenuItem"));
+                Assert.IsNotNull(editor.FindName("NeutralLightingMenuItem"));
+                Assert.IsNotNull(editor.FindName("PreviewLightingMenuItem"));
+                Assert.IsNotNull(editor.FindName("UnlitMenuItem"));
+                Assert.IsTrue(editor.ShowVolumes);
+                Assert.IsTrue(editor.ShowDecalActors);
+                Assert.IsNotNull(editor.OpenVisibleSetsManagerCommand);
+                Assert.IsNotNull(editor.ToggleSelectedActorVisibilityCommand);
             }
             catch (Exception exception)
             {
@@ -103,4 +115,22 @@ public class LevelEditorLayoutTests
         thread.Join();
         if (failure is not null) throw new AssertFailedException($"Level Editor layout construction failed: {failure}", failure);
     }
-}
+    private static T FindLogicalChild<T>(DependencyObject root) where T : DependencyObject
+    {
+        foreach (object child in LogicalTreeHelper.GetChildren(root))
+        {
+            if (child is T match) return match;
+            if (child is DependencyObject dependency && FindLogicalChild<T>(dependency) is { } descendant) return descendant;
+        }
+        return null;
+    }
+
+    private static double Luminance(Color color)
+    {
+        static double Linear(byte channel)
+        {
+            double value = channel / 255.0;
+            return value <= 0.04045 ? value / 12.92 : Math.Pow((value + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * Linear(color.R) + 0.7152 * Linear(color.G) + 0.0722 * Linear(color.B);
+    }}

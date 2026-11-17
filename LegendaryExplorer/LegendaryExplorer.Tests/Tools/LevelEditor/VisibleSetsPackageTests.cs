@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -34,7 +34,7 @@ public class VisibleSetsPackageTests
         var actors = ReadActors(freighter).Concat(ReadActors(cargo)).ToList();
         try
         {
-            var context = new LevelEditorRenderContext { UseVisibleSetOnly = true, VisibleSetDistance = 5000 };
+            var context = new LevelEditorRenderContext { UseVisibleSetOnly = true, VisibleSetDistance = 5000, ShowHidden = true };
             context.Camera.IsOrthographic = true;
             context.Camera.Position = new Vector3(-50.293232f, 6543.474f, 40000);
             var identities = actors.Select(a => (a.VisibilityKey, "StaticMeshActor")).ToList();

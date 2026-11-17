@@ -121,11 +121,11 @@ namespace LegendaryExplorer.Tools.AssetDatabase
         public List<string> ContentDir { get; set; } = new();
 
         public List<ClassRecord> ClassRecords { get; set; } = new();
-        public List<MaterialRecord> Materials { get; set; } = new();
+        public List<LegacyMaterialRecordV9> Materials { get; set; } = new();
         public List<MaterialBoolSpec> MaterialBoolSpecs { get; set; } = new();
         public List<AnimationRecord> Animations { get; set; } = new();
-        public List<MeshRecord> Meshes { get; set; } = new();
-        public List<ParticleSysRecord> Particles { get; set; } = new();
+        public List<LegacyMeshRecordV9> Meshes { get; set; } = new();
+        public List<LegacyParticleSysRecordV9> Particles { get; set; } = new();
         public List<TextureRecord> Textures { get; set; } = new();
         public List<GUIElement> GUIElements { get; set; } = new();
         public List<LegacyConversationV9> Conversations { get; set; } = new();
@@ -146,11 +146,11 @@ namespace LegendaryExplorer.Tools.AssetDatabase
             db.FileList.AddRange(FileList ?? []);
             db.ContentDir.AddRange(ContentDir ?? []);
             db.ClassRecords.AddRange(ClassRecords ?? []);
-            db.Materials.AddRange(Materials ?? []);
+            db.Materials.AddRange((Materials ?? []).Select(item => item.ToCurrent()));
             db.MaterialBoolSpecs.AddRange(MaterialBoolSpecs ?? []);
             db.Animations.AddRange(Animations ?? []);
-            db.Meshes.AddRange(Meshes ?? []);
-            db.Particles.AddRange(Particles ?? []);
+            db.Meshes.AddRange((Meshes ?? []).Select(item => item.ToCurrent()));
+            db.Particles.AddRange((Particles ?? []).Select(item => item.ToCurrent()));
             db.Textures.AddRange(Textures ?? []);
             db.GUIElements.AddRange(GUIElements ?? []);
             db.Conversations.AddRange((Conversations ?? []).Select(c => c.ToConversation()));
@@ -173,11 +173,11 @@ namespace LegendaryExplorer.Tools.AssetDatabase
             legacy.FileList.AddRange(db.FileList ?? []);
             legacy.ContentDir.AddRange(db.ContentDir ?? []);
             legacy.ClassRecords.AddRange(db.ClassRecords ?? []);
-            legacy.Materials.AddRange(db.Materials ?? []);
+            legacy.Materials.AddRange((db.Materials ?? []).Select(LegacyMaterialRecordV9.FromCurrent));
             legacy.MaterialBoolSpecs.AddRange(db.MaterialBoolSpecs ?? []);
             legacy.Animations.AddRange(db.Animations ?? []);
-            legacy.Meshes.AddRange(db.Meshes ?? []);
-            legacy.Particles.AddRange(db.Particles ?? []);
+            legacy.Meshes.AddRange((db.Meshes ?? []).Select(LegacyMeshRecordV9.FromCurrent));
+            legacy.Particles.AddRange((db.Particles ?? []).Select(LegacyParticleSysRecordV9.FromCurrent));
             legacy.Textures.AddRange(db.Textures ?? []);
             legacy.GUIElements.AddRange(db.GUIElements ?? []);
             legacy.Conversations.AddRange((db.Conversations ?? []).Select(LegacyConversationV9.FromConversation));
@@ -185,6 +185,148 @@ namespace LegendaryExplorer.Tools.AssetDatabase
 
             return legacy;
         }
+
+    public class LegacyMaterialRecordV9 : IAssetRecord
+    {
+        public string MaterialName { get; set; }
+
+        /// <summary>
+        /// Containing memory package
+        /// </summary>
+        public string ParentPackage { get; set; }
+
+        public bool IsDLCOnly { get; set; }
+
+        [IgnoredMember] public IEnumerable<IAssetUsage> AssetUsages => Usages;
+        public List<MatUsage> Usages { get; set; } = new();
+
+        public List<MatSetting> MatSettings { get; set; } = new();
+
+        public string DisplayString => $"{MaterialName} ({ParentPackage})";
+
+        public LegacyMaterialRecordV9(string MaterialName, string ParentPackage, bool IsDLCOnly, IEnumerable<MatSetting> MatSettings)
+        {
+            this.MaterialName = MaterialName;
+            this.ParentPackage = ParentPackage;
+            this.IsDLCOnly = IsDLCOnly;
+            this.MatSettings.AddRange(MatSettings);
+        }
+
+        public LegacyMaterialRecordV9()
+        { }
+
+        public MaterialRecord ToCurrent() => new(MaterialName, ParentPackage, IsDLCOnly, MatSettings) { Usages = Usages.ToList() };
+
+        public static LegacyMaterialRecordV9 FromCurrent(MaterialRecord material) => new(material.MaterialName, material.ParentPackage, material.IsDLCOnly, material.MatSettings) { Usages = material.Usages.ToList() };
+    }
+
+    public class LegacyMeshRecordV9 : IAssetRecord
+    {
+        public const int TriggerVolumeBoneCountSentinel = -1;
+        public const int BlockingVolumeBoneCountSentinel = -2;
+
+        public string MeshName { get; set; }
+
+        public bool IsSkeleton { get; set; }
+
+        public int BoneCount { get; set; }
+
+        public bool IsModOnly { get; set; }
+
+        [IgnoredMember]
+        public bool IsTriggerVolume => !IsSkeleton && BoneCount == TriggerVolumeBoneCountSentinel;
+
+        [IgnoredMember]
+        public bool IsBlockingVolume => !IsSkeleton && BoneCount == BlockingVolumeBoneCountSentinel;
+
+        [IgnoredMember]
+        public bool IsVolume => IsTriggerVolume || IsBlockingVolume;
+
+        [IgnoredMember] public IEnumerable<IAssetUsage> AssetUsages => Usages;
+        public List<MeshUsage> Usages { get; set; } = new();
+
+        public string DisplayString
+        {
+            get
+            {
+                if (IsSkeleton)
+                {
+                    return $"{MeshName} (Skeletal Mesh, Bone Count: {BoneCount})";
+                }
+
+                if (IsTriggerVolume)
+                {
+                    return $"{MeshName} (Trigger Volume)";
+                }
+
+                if (IsBlockingVolume)
+                {
+                    return $"{MeshName} (Blocking Volume)";
+                }
+
+                return MeshName;
+            }
+        }
+
+        public LegacyMeshRecordV9(string MeshName, bool IsSkeleton, bool IsModOnly, int BoneCount)
+        {
+            this.MeshName = MeshName;
+            this.IsSkeleton = IsSkeleton;
+            this.BoneCount = BoneCount;
+            this.IsModOnly = IsModOnly;
+        }
+
+        public LegacyMeshRecordV9()
+        { }
+
+        public MeshRecord ToCurrent() => new(MeshName, IsSkeleton, IsModOnly, BoneCount) { Usages = Usages.ToList() };
+
+        public static LegacyMeshRecordV9 FromCurrent(MeshRecord mesh) => new(mesh.MeshName, mesh.IsSkeleton, mesh.IsModOnly, mesh.BoneCount) { Usages = mesh.Usages.ToList() };
+    }
+
+    public class LegacyParticleSysRecordV9 : IAssetRecord
+    {
+        public enum VFXClass
+        {
+            ParticleSystem,
+            RvrClientEffect,
+            BioVFXTemplate
+        }
+
+        public string DisplayString => $"{PSName} ({VFXType})";
+
+        public string PSName { get; set; }
+
+        public string ParentPackage { get; set; }
+
+        public bool IsDLCOnly { get; set; }
+
+        public bool IsModOnly { get; set; }
+
+        public int EffectCount { get; set; }
+
+        public VFXClass VFXType { get; set; }
+
+        [IgnoredMember] public IEnumerable<IAssetUsage> AssetUsages => Usages;
+        public List<ParticleSysUsage> Usages { get; set; } = new();
+
+        public LegacyParticleSysRecordV9(string PSName, string ParentPackage, bool IsDLCOnly, bool IsModOnly, int EffectCount, VFXClass VFXType)
+        {
+            this.PSName = PSName;
+            this.ParentPackage = ParentPackage;
+            this.IsDLCOnly = IsDLCOnly;
+            this.IsModOnly = IsModOnly;
+            this.EffectCount = EffectCount;
+            this.VFXType = VFXType;
+        }
+
+        public LegacyParticleSysRecordV9()
+        { }
+
+        public ParticleSysRecord ToCurrent() => new(PSName, ParentPackage, IsDLCOnly, IsModOnly, EffectCount, (ParticleSysRecord.VFXClass)VFXType) { Usages = Usages.ToList() };
+
+        public static LegacyParticleSysRecordV9 FromCurrent(ParticleSysRecord effect) => new(effect.PSName, effect.ParentPackage, effect.IsDLCOnly, effect.IsModOnly, effect.EffectCount, (VFXClass)effect.VFXType) { Usages = effect.Usages.ToList() };
+    }
 
     public class LegacyConversationV9
     {
@@ -422,6 +564,14 @@ namespace LegendaryExplorer.Tools.AssetDatabase
     {
         public string MaterialName { get; set; }
 
+        public string InstancedFullPath { get; set; }
+
+        /// <summary>The material's class: Material, DecalMaterial, or a MaterialInstance class</summary>
+        public string ClassName { get; set; }
+
+        /// <summary>A material instance's Parent, by instanced full path, or null</summary>
+        public string ParentPath { get; set; }
+
         /// <summary>
         /// Containing memory package
         /// </summary>
@@ -511,6 +661,8 @@ namespace LegendaryExplorer.Tools.AssetDatabase
 
         public string MeshName { get; set; }
 
+        public string InstancedFullPath { get; set; }
+
         public bool IsSkeleton { get; set; }
 
         public int BoneCount { get; set; }
@@ -581,6 +733,8 @@ namespace LegendaryExplorer.Tools.AssetDatabase
         public string DisplayString => $"{PSName} ({VFXType})";
 
         public string PSName { get; set; }
+
+        public string InstancedFullPath { get; set; }
 
         public string ParentPackage { get; set; }
 

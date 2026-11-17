@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
+using System.Numerics;
 using System.Threading.Tasks;
 using LegendaryExplorer.Tools.LevelEditor;
 using LegendaryExplorer.Tools.LevelEditor.Scene3D;
@@ -16,80 +16,80 @@ namespace LegendaryExplorer.Tests.Tools.LevelEditor;
 [TestClass]
 public class LevelLightPreviewTests
 {
-    public TestContext TestContext { get; set; }
-
     [ClassInitialize]
     public static void Initialize(TestContext _) => LegendaryExplorerCoreLib.InitLib(TaskScheduler.Default);
 
     [TestMethod]
-    public void LightPreview_BatchesEditsWithoutLosingHiddenMembershipOrWritingExports()
-    {
-        using var fixture = new Fixture(8);
-        var updater = new LevelLightPreviewUpdater();
-        updater.Update(fixture.Actors, fixture.Lights, fixture.Context);
-        fixture.Context.Visibility.SetActorVisibility(fixture.Actors[1].VisibilityKey, false);
-        fixture.Context.RefreshLightVisibility();
-        fixture.Context.GetLights(out int before);
-        var oldLights = fixture.Lights.ToArray();
-        foreach (var actor in fixture.Actors) ((LightComponentProxy)actor.Components[0]).Brightness = 4;
-        updater.Update(fixture.Actors, fixture.Lights, fixture.Context);
-        var lights = fixture.Context.GetLights(out int after);
-        Assert.HasCount(7, lights);
-        Assert.AreEqual(before + 2, after, "One batch must replace and filter the snapshot once.");
-        for (int i = 0; i < fixture.Lights.Count; i++)
-        {
-            Assert.AreEqual(oldLights[i].Color * 2, fixture.Lights[i].Color);
-            Assert.AreEqual(2f, fixture.Actors[i].Components[0].Export.GetProperty<FloatProperty>("Brightness").Value);
-        }
-        var unchanged = fixture.Context.GetLights(out int version);
-        updater.Update(fixture.Actors, fixture.Lights, fixture.Context);
-        Assert.AreSame(unchanged, fixture.Context.GetLights(out int repeated));
-        Assert.AreEqual(version, repeated);
-    }
-
-    [TestMethod]
-    public void NewBaseline_IsRetainedRatherThanOverwrittenByTheOldPreviewSnapshot()
-    {
-        using var fixture = new Fixture(1);
-        var updater = new LevelLightPreviewUpdater();
-        updater.Update(fixture.Actors, fixture.Lights, fixture.Context);
-        var component = (LightComponentProxy)fixture.Actors[0].Components[0];
-        var previous = fixture.Lights[0];
-        component.Export.WriteProperty(new FloatProperty(200, "Radius"));
-        var fresh = SceneLight.Create(component.Export, "PointLight", fixture.Context.PackageCache,
-            fixture.Actors[0].LocalToWorld, fixture.Actors[0].Export);
-        fixture.Context.ReplaceLight(previous, fresh);
-        fixture.Lights[0] = fresh;
-        updater.Update(fixture.Actors, fixture.Lights, fixture.Context);
-        Assert.AreSame(fresh, fixture.Lights[0]);
-        Assert.AreEqual(200f, fixture.Context.GetLights(out _)[0].Radius);
-
-        component.Brightness = 4;
-        updater.Update(fixture.Actors, fixture.Lights, fixture.Context);
-        Assert.AreEqual(200f, fixture.Lights[0].Radius, "Fresh baseline values must survive an uncommitted brightness edit.");
-        Assert.AreEqual(fresh.Color * 2, fixture.Lights[0].Color);
-    }
-
-    [TestMethod]
-    public void Bindings_RebuildAfterActorsOrLightListsAreReplaced()
+    public void PendingLightEdits_PreviewWithoutWritingExportsAndKeepHiddenLightsHidden()
     {
         using var fixture = new Fixture(3);
-        var updater = new LevelLightPreviewUpdater();
-        updater.Update(fixture.Actors, fixture.Lights, fixture.Context);
-        var reversed = fixture.Lights.AsEnumerable().Reverse().ToList();
-        ((LightComponentProxy)fixture.Actors[0].Components[0]).Brightness = 4;
-        updater.Update(fixture.Actors, reversed, fixture.Context);
-        Assert.AreEqual(fixture.Actors[0].Components[0].Export, reversed[2].Export);
-        Assert.AreEqual(fixture.Lights[0].Color * 2, reversed[2].Color);
+        fixture.Context.Visibility.SetActorVisibility(fixture.Actors[1].VisibilityKey, false);
+        fixture.Context.RefreshLightVisibility();
+        var originals = fixture.File.Lights.ToArray();
+        foreach (var actor in fixture.Actors) actor.Light.Brightness = 4;
+        Assert.HasCount(2, fixture.Context.GetLights(out _));
+        for (int i = 0; i < fixture.Actors.Count; i++)
+        {
+            var actor = fixture.Actors[i];
+            var preview = fixture.File.Lighting.Find(actor.Light.Component);
+            Assert.AreEqual(originals[i].Color * 2, preview.Color);
+            Assert.AreEqual(2f, actor.Light.Component.GetProperty<FloatProperty>("Brightness").Value);
+            Assert.IsTrue(actor.IsDirty);
+        }
+        fixture.Context.ShowLights = false;
+        fixture.Context.RefreshLightVisibility();
+        Assert.HasCount(3, fixture.Context.GetLights(out _));
+        fixture.Context.ShowLights = true;
+        fixture.Context.RefreshLightVisibility();
+        Assert.HasCount(2, fixture.Context.GetLights(out _));
+    }
 
-        var old = reversed[2];
-        fixture.Actors[0].Dispose();
-        fixture.Actors.RemoveAt(0);
-        updater.Invalidate();
-        updater.Update(fixture.Actors, reversed, fixture.Context);
-        Assert.AreSame(old, reversed[2]);
-        updater.Clear();
-        updater.Update([], [], fixture.Context);
+    [TestMethod]
+    public void ExternalLightChanges_KeepPendingFieldsAndAdoptFreshUntouchedSettings()
+    {
+        using var fixture = new Fixture(1);
+        var actor = fixture.Actors[0];
+        var component = actor.Light.Component;
+        var originalColor = fixture.File.Lights[0].Color;
+        actor.Light.Brightness = 4;
+        component.WriteProperty(new FloatProperty(200, "Radius"));
+        Assert.IsTrue(actor.TryRefreshPreview(component.FileRef, [component.UIndex]));
+        var preview = fixture.File.Lighting.Find(component);
+        Assert.AreEqual(200f, preview.Radius, "A fresh saved radius must not become an unintended pending edit.");
+        Assert.AreEqual(originalColor * 2, preview.Color);
+        Assert.AreEqual(200f, actor.Light.Radius);
+        Assert.AreEqual(4f, actor.Light.Brightness);
+        Assert.AreEqual(2f, component.GetProperty<FloatProperty>("Brightness").Value);
+        actor.Light.Brightness = 2;
+        Assert.IsFalse(actor.Light.HasChanges);
+        Assert.AreEqual(200f, fixture.File.Lighting.Find(component).Radius);
+    }
+
+    [TestMethod]
+    public void LightTransformAndColor_PreviewThroughTheFileAndRevertWithoutWrites()
+    {
+        using var fixture = new Fixture(1);
+        var actor = fixture.Actors[0];
+        var component = actor.Light.Component;
+        var initial = fixture.File.Lights[0];
+        var initialColor = actor.Light.Color;
+        actor.Location = new Vector3(10, 20, 30);
+        actor.Light.Color = System.Windows.Media.Colors.Red;
+        actor.Light.Radius = 200;
+        var preview = fixture.File.Lighting.Find(component);
+        Assert.AreEqual(actor.Location, preview.Position);
+        Assert.AreEqual(new Vector3(2, 0, 0), preview.Color);
+        Assert.AreEqual(200f, preview.Radius);
+        Assert.IsNull(component.GetProperty<StructProperty>("LightColor"));
+        Assert.AreEqual(100f, component.GetProperty<FloatProperty>("Radius").Value);
+        Assert.IsNull(actor.Export.GetProperty<StructProperty>("Location"));
+        actor.Location = Vector3.Zero;
+        actor.Light.Color = initialColor;
+        actor.Light.Radius = 100;
+        preview = fixture.File.Lighting.Find(component);
+        Assert.AreEqual(initial.Position, preview.Position);
+        Assert.AreEqual(initial.Color, preview.Color);
+        Assert.IsFalse(actor.IsDirty);
     }
 
     [TestMethod]
@@ -138,62 +138,6 @@ public class LevelLightPreviewTests
         original.CancelPendingShaderLoad();
     }
 
-    [TestMethod]
-    [TestCategory("Performance")]
-    public void SteadyLightFrames_ComparePreviousScanWithIndexedProductionPath()
-    {
-        if (Environment.GetEnvironmentVariable("LEX_LEVEL_EDITOR_PERF") != "1")
-            Assert.Inconclusive("Set LEX_LEVEL_EDITOR_PERF=1 to run the CPU benchmark.");
-        using var fixture = new Fixture(256);
-        var updater = new LevelLightPreviewUpdater();
-        Action previous = () =>
-        {
-            foreach (var actor in fixture.Actors.Where(actor => actor.IsLight))
-                foreach (var component in actor.Components.OfType<LightComponentProxy>())
-                {
-                    int index = fixture.Lights.FindIndex(light => ReferenceEquals(light.Export, component.Export));
-                    var baseline = fixture.Lights[index];
-                    var light = component.GetPreviewLight(fixture.Context.PackageCache, baseline);
-                    if (light is not null && !ReferenceEquals(baseline, light))
-                    {
-                        fixture.Context.ReplaceLight(baseline, light);
-                        fixture.Lights[index] = light;
-                    }
-                }
-            // The previous contribution predicate formatted a fresh key for each light/frame.
-            int included = 0;
-            foreach (var light in fixture.Lights)
-                if (fixture.Context.Visibility.VisibleActorKeys.Contains(
-                    EditorVisibilityState.GetActorKey(light.VisibilityExport.FileRef.FilePath, light.VisibilityExport.UIndex))) included++;
-            if (included != fixture.Lights.Count) throw new AssertFailedException("Reference membership changed.");
-        };
-        Action current = () =>
-        {
-            updater.Update(fixture.Actors, fixture.Lights, fixture.Context);
-            fixture.Context.RefreshLightVisibility();
-        };
-        for (int i = 0; i < 20; i++) { previous(); current(); }
-        var oldSamples = new List<(double Milliseconds, long Allocations)>();
-        var newSamples = new List<(double Milliseconds, long Allocations)>();
-        for (int i = 0; i < 5; i++)
-        {
-            oldSamples.Add(Measure(previous, 300));
-            newSamples.Add(Measure(current, 300));
-        }
-        var oldSample = oldSamples.OrderBy(s => s.Milliseconds).ElementAt(2);
-        var newSample = newSamples.OrderBy(s => s.Milliseconds).ElementAt(2);
-        TestContext.WriteLine($"256 lights, 300 steady frames, median of 5; previous CPU loop: {oldSample.Milliseconds:F3} ms, {oldSample.Allocations} B; production indexed loop: {newSample.Milliseconds:F3} ms, {newSample.Allocations} B.");
-        Assert.HasCount(256, fixture.Context.GetLights(out _));
-    }
-
-    private static (double Milliseconds, long Allocations) Measure(Action action, int count)
-    {
-        long allocated = GC.GetAllocatedBytesForCurrentThread();
-        long started = Stopwatch.GetTimestamp();
-        for (int i = 0; i < count; i++) action();
-        return (Stopwatch.GetElapsedTime(started).TotalMilliseconds, GC.GetAllocatedBytesForCurrentThread() - allocated);
-    }
-
     private sealed class TrackedMaterial(MeshRenderContext context, ExportEntry export, MaterialRenderProxy proxy)
         : ModelPreviewMaterial<LEVertex>(context, export)
     {
@@ -204,30 +148,37 @@ public class LevelLightPreviewTests
         public override void RenderSection(ModelPreviewLOD<LEVertex> lod, ModelPreviewSection section, MeshRenderContext context) { }
     }
 
-    private sealed class Fixture : IDisposable, IActorEditorContext
+    internal sealed class Fixture : IDisposable, IActorEditorContext
     {
-        private readonly IMEPackage _package = MEPackageHandler.CreateMemoryEmptyPackage("LightFrames.pcc", MEGame.LE2);
-        public List<ActorProxy> Actors { get; } = [];
-        public List<SceneLight> Lights { get; } = [];
+        private readonly IMEPackage package = MEPackageHandler.CreateMemoryEmptyPackage("LightFrames.pcc", MEGame.LE2);
+        public List<LightActorProxy> Actors { get; } = [];
+        public OpenLevelFile File { get; }
         public LevelEditorRenderContext Context { get; } = new() { ShowLights = true, UseVisibleSetOnly = true };
         public LevelEditorRenderContext RenderContext => Context;
         public bool IsApplyingUndoRedo => true;
 
         public Fixture(int count)
         {
+            var levelExport = CreateExport(package, null, "PersistentLevel", "Level", []);
+            File = new OpenLevelFile(null, package, levelExport);
+            var level = Level.Create(package.Game);
             for (int i = 0; i < count; i++)
             {
-                var actorExport = CreateExport(_package, null, $"Actor{i}", "PointLight", []);
-                var actor = new LightActor(this, actorExport);
-                var componentExport = CreateExport(_package, actorExport, $"Light{i}", "PointLightComponent",
+                var actorExport = CreateExport(package, null, $"Actor{i}", "PointLight", []);
+                var componentExport = CreateExport(package, actorExport, $"Light{i}", "PointLightComponent",
                     [new FloatProperty(2, "Brightness"), new FloatProperty(100, "Radius")]);
-                actor.Components.Add(new LightComponentProxy(Context, componentExport, actor));
+                actorExport.WriteProperty(new ObjectProperty(componentExport, "LightComponent"));
+                var actor = new LightActorProxy(this, actorExport) { OwningFile = File };
                 Actors.Add(actor);
+                File.Actors.Add(actor);
+                level.Actors.Add(actorExport.UIndex);
                 Context.Visibility.SetActorVisibility(actor.VisibilityKey, true);
-                Lights.Add(SceneLight.Create(componentExport, "PointLight", Context.PackageCache, actor.LocalToWorld, actorExport));
             }
-            Context.AddLights(Lights);
+            levelExport.WriteBinary(level);
+            File.ReloadLights(levelExport.GetBinaryData<Level>(), Context);
         }
+
+        public void OnLightEdited(ILightProxy light) => File?.UpdateLight(light, Context);
 
         public static ExportEntry CreateExport(IMEPackage package, IEntry parent, string name, string className, PropertyCollection props)
         {
@@ -240,14 +191,9 @@ public class LevelLightPreviewTests
 
         public void Dispose()
         {
-            foreach (var actor in Actors) actor.Dispose();
+            File.Dispose();
             Context.UnloadLevel();
-            _package.Dispose();
+            package.Dispose();
         }
-    }
-
-    private sealed class LightActor : ActorProxy
-    {
-        public LightActor(IActorEditorContext context, ExportEntry export) : base(context, export) => IsLight = true;
     }
 }

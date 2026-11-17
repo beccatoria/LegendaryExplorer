@@ -26,7 +26,7 @@ internal static class LevelEditorTestHost
                     var application = System.Windows.Application.Current ?? new System.Windows.Application();
                     application.Resources = (System.Windows.ResourceDictionary)System.Windows.Application.LoadComponent(
                         new Uri("/LegendaryExplorer;component/AppResources.xaml", UriKind.Relative));
-                    editor = new EditorWindow(false, (description, exception) => throw new InvalidOperationException(description, exception));
+                    editor = new EditorWindow(false, (description, exception) => throw new InvalidOperationException(description, exception), persistRecentSets: false);
                     await test(editor);
                 }
                 catch (Exception exception) { failure = exception; }
@@ -66,6 +66,6 @@ internal static class LevelEditorTestHost
         => (Task)Invoke(editor, "RunSceneOperationAsync", replace, "Test scene operation", operation);
 
     public static Task AddLevel(EditorWindow editor, string path)
-        => RunOperation(editor, false, token => (Task)Invoke(editor, "AddLevelFile", path, token));
+        => RunOperation(editor, false, token => (Task)Invoke(editor, "AddLevelFile", path, token, 1, 1));
 
 }

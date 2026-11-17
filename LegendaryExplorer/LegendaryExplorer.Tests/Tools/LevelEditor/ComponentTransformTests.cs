@@ -36,7 +36,7 @@ public class ComponentTransformTests
         var export = CreateExport(package, null, "Actor", "Actor", []);
         using var actor = new TestActor(export);
         var componentExport = CreateExport(package, export, "Body", "SkeletalMeshComponent", [new BoolProperty(true, "HiddenGame")]);
-        using var component = new SkeletalMeshComponentProxy(null, componentExport, actor);
+        using var component = new SkeletalMeshComponentProxy(actor.Editor.RenderContext, componentExport, actor);
 
         Assert.IsFalse(actor.IsHidden);
         Assert.IsTrue(component.HiddenGame);
@@ -50,11 +50,11 @@ public class ComponentTransformTests
         using var actor = new TestActor(export);
         var bodyExport = CreateExport(package, export, "Body", "SkeletalMeshComponent",
             [CommonStructs.Vector3Prop(new Vector3(10, 0, 0), "Translation")]);
-        var body = new SkeletalMeshComponentProxy(null, bodyExport, actor);
+        var body = new SkeletalMeshComponentProxy(actor.Editor.RenderContext, bodyExport, actor);
         actor.Components.Add(body);
         var hairExport = CreateExport(package, export, "Hair", "SkeletalMeshComponent",
             [new ObjectProperty(bodyExport.UIndex, "ParentAnimComponent"), CommonStructs.Vector3Prop(new Vector3(0, 5, 0), "Translation")]);
-        var hair = new SkeletalMeshComponentProxy(null, hairExport, actor);
+        var hair = new SkeletalMeshComponentProxy(actor.Editor.RenderContext, hairExport, actor);
         actor.Components.Add(hair);
 
         Assert.AreEqual(new Vector3(10, 5, 0), hair.LocalToWorld.Translation);
@@ -72,12 +72,12 @@ public class ComponentTransformTests
         using var actor = new TestActor(export);
         var bodyExport = CreateExport(package, export, "Body", "SkeletalMeshComponent",
             [CommonStructs.Vector3Prop(new Vector3(10, 0, 0), "Translation")]);
-        var body = new SkeletalMeshComponentProxy(null, bodyExport, actor);
+        var body = new SkeletalMeshComponentProxy(actor.Editor.RenderContext, bodyExport, actor);
         actor.Components.Add(body);
         var hairExport = CreateExport(package, export, "Hair", "SkeletalMeshComponent",
             [new ObjectProperty(bodyExport.UIndex, "ParentAnimComponent"), new BoolProperty(false, "bTransformFromAnimParent"),
              CommonStructs.Vector3Prop(new Vector3(0, 5, 0), "Translation")]);
-        var hair = new SkeletalMeshComponentProxy(null, hairExport, actor);
+        var hair = new SkeletalMeshComponentProxy(actor.Editor.RenderContext, hairExport, actor);
         actor.Components.Add(hair);
 
         actor.Location = new Vector3(100, 200, 300);
@@ -149,100 +149,6 @@ public class ComponentTransformTests
         Assert.IsFalse(context.IsActorVisible(actor));
     }
 
-    [TestMethod]
-    public void LiveLightPreview_UsesEditsWithoutWritingExportsAndReusesUnchangedSnapshot()
-    {
-        using var package = MEPackageHandler.CreateMemoryEmptyPackage("LightPreview.pcc", MEGame.LE3);
-        var export = CreateExport(package, null, "Actor", "PointLight", []);
-        using var actor = new TestActor(export);
-        var lightExport = CreateExport(package, export, "Light", "PointLightComponent",
-            [new FloatProperty(2, "Brightness"), new FloatProperty(100, "Radius")]);
-        var context = new LevelEditorRenderContext();
-        using var component = new LightComponentProxy(context, lightExport, actor);
-        actor.Components.Add(component);
-        var initial = SceneLight.Create(lightExport, "PointLight", context.PackageCache, actor.LocalToWorld, actor.Export);
-        Assert.IsNotNull(initial);
-        Assert.IsTrue(initial.LightingChannels.OverlapsWith(LightingChannels.StaticPrimitiveDefault));
-        Assert.IsTrue(initial.LightingChannels.OverlapsWith(LightingChannels.DynamicPrimitiveDefault));
-        Assert.AreSame(initial, component.GetPreviewLight(context.PackageCache, initial));
-        context.AddLights([initial]);
-        context.GetLights(out int beforeVersion);
-
-        component.Brightness = 4;
-        component.Radius = 200;
-        actor.Location = new Vector3(10, 20, 30);
-        var edited = component.GetPreviewLight(context.PackageCache, initial);
-        Assert.AreEqual(initial.Color * 2, edited.Color);
-        Assert.AreEqual(200f, edited.Radius);
-        Assert.AreEqual(component.LocalToWorld.Translation, edited.Position);
-        Assert.AreEqual(2f, lightExport.GetProperty<FloatProperty>("Brightness").Value);
-        Assert.AreEqual(100f, lightExport.GetProperty<FloatProperty>("Radius").Value);
-        context.ReplaceLight(initial, edited);
-        Assert.AreSame(edited, context.GetLights(out int afterVersion)[0]);
-        Assert.IsTrue(afterVersion > beforeVersion);
-        context.RemoveLights([edited]);
-        Assert.HasCount(0, context.GetLights(out _));
-        actor.Components.Clear();
-    }
-
-    [TestMethod]
-    public void LiveLightPreview_PreservesBaselineChannelsColorAndPositionUntilActuallyEdited()
-    {
-        using var package = MEPackageHandler.CreateMemoryEmptyPackage("LightBaseline.pcc", MEGame.LE3);
-        var export = CreateExport(package, null, "Actor", "PointLight", []);
-        using var actor = new TestActor(export);
-        var channels = new StructProperty("LightingChannelContainer", false,
-            new BoolProperty(true, "bInitialized"), new BoolProperty(false, "Static"),
-            new BoolProperty(true, "Dynamic")) { Name = "LightingChannels" };
-        var lightExport = CreateExport(package, export, "Light", "PointLightComponent",
-            [new FloatProperty(2, "Brightness"), channels, CommonStructs.Vector3Prop(new Vector3(7, 8, 9), "Translation")]);
-        var context = new LevelEditorRenderContext();
-        using var component = new LightComponentProxy(context, lightExport, actor);
-        var original = SceneLight.Create(lightExport, "PointLight", context.PackageCache, actor.LocalToWorld, actor.Export);
-        Assert.AreSame(original, component.GetPreviewLight(context.PackageCache, original));
-
-        component.Brightness = 4;
-        var edited = component.GetPreviewLight(context.PackageCache, original);
-        Assert.AreEqual(original.Color * 2, edited.Color);
-        Assert.AreEqual(original.LightingChannels, edited.LightingChannels);
-        Assert.AreEqual(original.Position, edited.Position);
-        Assert.AreEqual(original.Direction, edited.Direction);
-        Assert.AreSame(edited, component.GetPreviewLight(context.PackageCache, edited));
-
-        component.Brightness = 2;
-        Assert.AreSame(original, component.GetPreviewLight(context.PackageCache, edited));
-        Assert.IsNull(lightExport.GetProperty<StructProperty>("LightColor"));
-        Assert.AreEqual(2f, lightExport.GetProperty<FloatProperty>("Brightness").Value);
-    }
-
-    [TestMethod]
-    public void LiveLightPreview_ColorAndChannelEditsRevertToOriginalWithoutWrites()
-    {
-        using var package = MEPackageHandler.CreateMemoryEmptyPackage("LightEdits.pcc", MEGame.LE3);
-        var export = CreateExport(package, null, "Actor", "PointLight", []);
-        using var actor = new TestActor(export);
-        var lightExport = CreateExport(package, export, "Light", "PointLightComponent", []);
-        var context = new LevelEditorRenderContext();
-        using var component = new LightComponentProxy(context, lightExport, actor);
-        var original = SceneLight.Create(lightExport, "PointLight", context.PackageCache, actor.LocalToWorld, actor.Export);
-        var originalMarkerColor = component.LightColor;
-        Assert.AreSame(original, component.GetPreviewLight(context.PackageCache, original));
-
-        component.LightColor = System.Windows.Media.Colors.Red;
-        component.LightingChannelDynamic = false;
-        var edited = component.GetPreviewLight(context.PackageCache, original);
-        Assert.AreEqual(new Vector3(1, 0, 0), edited.Color);
-        Assert.IsFalse(edited.LightingChannels.OverlapsWith(LightingChannels.DynamicPrimitiveDefault));
-        Assert.IsTrue(edited.LightingChannels.OverlapsWith(LightingChannels.StaticPrimitiveDefault));
-        Assert.AreEqual(original.Position, edited.Position);
-        Assert.IsNull(lightExport.GetProperty<StructProperty>("LightColor"));
-        Assert.IsNull(lightExport.GetProperty<StructProperty>("LightingChannels"));
-
-        component.LightColor = originalMarkerColor;
-        component.LightingChannelDynamic = true;
-        Assert.AreSame(original, component.GetPreviewLight(context.PackageCache, edited));
-    }
-
     private static ExportEntry CreateExport(IMEPackage package, IEntry parent, string name, string className, PropertyCollection properties)
     {
         var classImport = new ImportEntry(package)
@@ -270,7 +176,7 @@ public class ComponentTransformTests
 
     private sealed class TestContextForActor : IActorEditorContext
     {
-        public LevelEditorRenderContext RenderContext => null;
+        public LevelEditorRenderContext RenderContext { get; } = new();
         public bool IsApplyingUndoRedo => true;
     }
 }

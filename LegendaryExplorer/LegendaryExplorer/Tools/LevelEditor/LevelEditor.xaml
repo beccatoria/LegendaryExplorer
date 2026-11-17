@@ -1,4 +1,4 @@
-<misc:NotifyPropertyChangedWindowBase
+﻿<misc:NotifyPropertyChangedWindowBase
         x:Class="LegendaryExplorer.Tools.LevelEditor.LevelEditor"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -7,617 +7,401 @@
         xmlns:misc="clr-namespace:LegendaryExplorer.Misc"
         xmlns:local="clr-namespace:LegendaryExplorer.Tools.LevelEditor"
         xmlns:scene3D="clr-namespace:LegendaryExplorer.Tools.LevelEditor.Scene3D"
+        xmlns:lightmass="clr-namespace:LegendaryExplorer.Lightmaps.Lightmass"
         xmlns:converters="clr-namespace:LegendaryExplorer.SharedUI.Converters"
         xmlns:sharedUi="clr-namespace:LegendaryExplorer.SharedUI"
         xmlns:xctk="http://schemas.xceed.com/wpf/xaml/toolkit"
         xmlns:sharedToolControls="clr-namespace:LegendaryExplorer.UserControls.SharedToolControls"
-        xmlns:bases="clr-namespace:LegendaryExplorer.SharedUI.Bases"
-        xmlns:packages="clr-namespace:LegendaryExplorerCore.Packages;assembly=LegendaryExplorerCore"
         xmlns:fa="http://schemas.fontawesome.com/icons/"
         Icon="pack://application:,,,/LegendaryExplorer;component/Tools/Icons/16x16/LiveLevelEditor_Icon_16.ico"
-        DragOver="Window_DragOver"
-        Drop="Window_Drop"
-        AllowDrop="True"
-        Loaded="LevelEditor_Loaded"
-        PreviewKeyDown="LevelEditor_PreviewKeyDown"
-        Closing="LevelEditor_Closing"
-        mc:Ignorable="d"
+        DragOver="Window_DragOver" Drop="Window_Drop" AllowDrop="True"
+        Loaded="LevelEditor_Loaded" Closing="LevelEditor_Closing" mc:Ignorable="d"
         DataContext="{Binding RelativeSource={RelativeSource Self}}"
         Title="Level Editor" Height="920" Width="1440" MinHeight="650" MinWidth="1080"
         Background="{DynamicResource EditorChrome}" Foreground="{DynamicResource EditorText}"
-        FontFamily="Segoe UI" FontSize="12" UseLayoutRounding="True">
+        FontFamily="Segoe UI" FontSize="12" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
     <Window.Resources>
         <ResourceDictionary>
-        <ResourceDictionary.MergedDictionaries>
-            <ResourceDictionary Source="LevelEditorStyles.xaml"/>
-        </ResourceDictionary.MergedDictionaries>
-        <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
-        <converters:NullEnabledConverter x:Key="NullEnabledConverter"/>
-        <converters:BoolEnabledConverter x:Key="BoolEnabledConverter"/>
-        <converters:NullVisibilityConverter x:Key="NullVisibilityConverter"/>
-        <converters:ObjectStructPropertyTypeConverter x:Key="ObjectStructPropertyTypeConverter"/>
-        <converters:EntryFileTypeConverter x:Key="EntryFileTypeConverter"/>
-        <converters:EntryFileTypeIconPathConverter x:Key="EntryFileTypeIconPathConverter"/>
-        <converters:EmbeddedFileToolTipConverter x:Key="EmbeddedFileToolTipConverter"/>
-        <converters:GameTypeConverter x:Key="GameTypeConverter"/>
-         <converters:GameToImageIconConverter x:Key="GameToImageIconConverter"/>
-        <sharedUi:BindingProxy x:Key="bindingProxy" Data="{Binding}"/>
-        <converters:UnsavedChangesForegroundConverter x:Key="UnsavedChangesForegroundConverter"/>
-        <TextDecorationCollection x:Key="XTextDeco">
-            <TextDecoration Location="Underline" PenOffset="2">
-                <TextDecoration.Pen>
-                    <Pen Brush="Red" Thickness="3"/>
-                </TextDecoration.Pen>
-            </TextDecoration>
-        </TextDecorationCollection>
-        <TextDecorationCollection x:Key="YTextDeco">
-            <TextDecoration Location="Underline" PenOffset="2">
-                <TextDecoration.Pen>
-                    <Pen Brush="#00C91D" Thickness="3"/>
-                </TextDecoration.Pen>
-            </TextDecoration>
-        </TextDecorationCollection>
-        <TextDecorationCollection x:Key="ZTextDeco">
-            <TextDecoration Location="Underline" PenOffset="2">
-                <TextDecoration.Pen>
-                    <Pen Brush="Blue" Thickness="3"/>
-                </TextDecoration.Pen>
-            </TextDecoration>
-        </TextDecorationCollection>
+            <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="LevelEditorStyles.xaml"/></ResourceDictionary.MergedDictionaries>
+            <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
+            <converters:NullEnabledConverter x:Key="NullEnabledConverter"/>
+            <converters:BoolEnabledConverter x:Key="BoolEnabledConverter"/>
+            <converters:NullVisibilityConverter x:Key="NullVisibilityConverter"/>
+            <converters:GameToImageIconConverter x:Key="GameToImageIconConverter"/>
+            <sharedUi:BindingProxy x:Key="bindingProxy" Data="{Binding}"/>
+            <local:OutlinerGroupStateConverter x:Key="OutlinerGroupStateConverter"/>
+            <Style TargetType="fa:ImageAwesome"><Setter Property="Foreground" Value="{StaticResource EditorText}"/></Style>
+            <DataTemplate x:Key="OutlinerLevelHeader">
+                <Border Background="{StaticResource EditorChrome}" Padding="6,4" Margin="0,3,0,1">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding Data.CanEditScene, Source={StaticResource bindingProxy}, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <Border IsEnabled="{Binding Name.CanChangeReadOnly}">
+                            <ToggleButton Padding="4" IsEnabled="{Binding Data.CanEditScene, Source={StaticResource bindingProxy}}" IsChecked="{Binding Name.IsReadOnly, Mode=TwoWay}" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Read-only package">
+                                <ToggleButton.Style>
+                                    <Style TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
+                                        <Setter Property="ToolTip" Value="Read-only: prevent actor edits"/>
+                                        <Style.Triggers><DataTrigger Binding="{Binding Name.CanChangeReadOnly}" Value="False"><Setter Property="ToolTip" Value="Read-only is unavailable while the file has new or deleted actors to commit"/></DataTrigger></Style.Triggers>
+                                    </Style>
+                                </ToggleButton.Style>
+                                <Grid Width="11" Height="12">
+                                    <fa:ImageAwesome Icon="Solid_Lock" Visibility="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=ToggleButton}, Converter={StaticResource BoolToVisibilityConverter}}" Foreground="{StaticResource EditorText}"/>
+                                    <fa:ImageAwesome Icon="Solid_LockOpen" Visibility="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=ToggleButton}, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Not}" Foreground="{StaticResource EditorText}"/>
+                                </Grid>
+                            </ToggleButton>
+                            </Border>
+                            <Button Command="{Binding Data.SaveSingleFileCommand, Source={StaticResource bindingProxy}}" CommandParameter="{Binding Name}" Style="{StaticResource EditorCompactButton}" ToolTip="Save this package" AutomationProperties.Name="Save package"><fa:ImageAwesome Icon="Regular_Save" Width="11" Foreground="{StaticResource EditorText}"/></Button>
+                            <Button Command="{Binding Data.CloseFileCommand, Source={StaticResource bindingProxy}}" CommandParameter="{Binding Name}" Style="{StaticResource EditorCompactButton}" ToolTip="Close this package" AutomationProperties.Name="Close package"><fa:ImageAwesome Icon="Solid_Times" Width="10" Foreground="{StaticResource EditorText}"/></Button>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Name.FileName}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name.FilePath}" VerticalAlignment="Center" FontSize="11"/>
+                    </DockPanel>
+                </Border>
+            </DataTemplate>
+            <DataTemplate x:Key="OutlinerCategoryHeader">
+                <Border Background="{StaticResource EditorRaised}" Padding="8,6" Margin="0,5,0,1">
+                    <DockPanel>
+                        <ToggleButton DockPanel.Dock="Right" Padding="4,0" Margin="6,0,0,0" Style="{StaticResource EditorButtonBase}"
+                                      IsChecked="{Binding DataContext.Category.IsVisible, RelativeSource={RelativeSource AncestorType=Expander}, Mode=TwoWay}"
+                                      AutomationProperties.Name="{Binding Name, StringFormat='Show {0} in viewport'}" ToolTip="Show or hide this category in the viewport">
+                            <Grid Width="13" Height="13">
+                                <fa:ImageAwesome Icon="Regular_Eye" Foreground="{StaticResource EditorText}" Visibility="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=ToggleButton}, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                <fa:ImageAwesome Icon="Regular_EyeSlash" Foreground="{StaticResource EditorMuted}" Visibility="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=ToggleButton}, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Not}"/>
+                            </Grid>
+                        </ToggleButton>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding ItemCount}" Foreground="{StaticResource EditorMuted}" Margin="8,0,0,0"/>
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                    </DockPanel>
+                </Border>
+            </DataTemplate>
+            <!--unshared, so the viewport's menu (whose DataContext is set to its actor) is never the one the outliner rows inherit theirs into-->
+            <ContextMenu x:Key="ActorContextMenu" x:Shared="False" Opened="ActorContextMenu_Opened">
+                <MenuItem Header="Delete Actor" Command="{Binding Data.DeleteActorCommand, Source={StaticResource bindingProxy}}" CommandParameter="{Binding}" InputGestureText="Delete" ToolTip="{Binding DeleteRefusal}" ToolTipService.ShowOnDisabled="True"/>
+                <MenuItem Header="Duplicate" Command="{Binding Data.DuplicateActorCommand, Source={StaticResource bindingProxy}}" CommandParameter="{Binding}" ToolTip="{Binding DuplicateRefusal}" ToolTipService.ShowOnDisabled="True"/>
+                <MenuItem Header="Copy" Command="{Binding Data.CopyActorCommand, Source={StaticResource bindingProxy}}" CommandParameter="{Binding}" IsEnabled="{Binding CanCopy, Converter={StaticResource BoolEnabledConverter}}" InputGestureText="Ctrl+C" ToolTip="{Binding CopyRefusal}" ToolTipService.ShowOnDisabled="True"/>
+                <MenuItem Header="Paste" Command="{Binding Data.PasteActorCommand, Source={StaticResource bindingProxy}}" IsEnabled="{Binding Data.CanPaste, Source={StaticResource bindingProxy}, Converter={StaticResource BoolEnabledConverter}}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=ContextMenu}}" InputGestureText="Ctrl+V" ToolTip="{Binding Data.PasteRefusal, Source={StaticResource bindingProxy}}" ToolTipService.ShowOnDisabled="True"/>
+                <MenuItem Header="Upgrade to Actor" Command="{Binding Data.UpgradeActorCommand, Source={StaticResource bindingProxy}}" CommandParameter="{Binding}" Visibility="{Binding IsCollectionMember, Converter={StaticResource BoolToVisibilityConverter}}" ToolTip="{Binding UpgradeRefusal}" ToolTipService.ShowOnDisabled="True"/>
+                <MenuItem Header="Focus Camera" Command="{Binding Data.FocusSelectedCommand, Source={StaticResource bindingProxy}}" InputGestureText="F"/>
+                <MenuItem Header="Open in Package Editor" Visibility="{Binding Data.CanEditScene, Source={StaticResource bindingProxy}, Converter={StaticResource BoolToVisibilityConverter}}" Command="{Binding Data.OpenInPackageEditorCommand, Source={StaticResource bindingProxy}}" ToolTip="{Binding PackageEditorRefusal}" ToolTipService.ShowOnDisabled="True"/>
+                <Separator/>
+                <MenuItem Header="Toggle in Visible Set" Command="{Binding Data.ToggleSelectedActorVisibilityCommand, Source={StaticResource bindingProxy}}" InputGestureText="Ctrl+Shift+V"/>
+                <MenuItem Header="Add to Visible Set" Command="{Binding Data.AddSelectedToVisibleSetCommand, Source={StaticResource bindingProxy}}"/>
+                <MenuItem Header="Remove from Visible Set" Command="{Binding Data.RemoveSelectedFromVisibleSetCommand, Source={StaticResource bindingProxy}}"/>
+                <MenuItem Header="Show Only Selected" Command="{Binding Data.ShowOnlySelectedCommand, Source={StaticResource bindingProxy}}"/>
+                <MenuItem Header="Actor Class">
+                    <MenuItem Header="Add Class to Visible Set" Command="{Binding Data.AddSelectedClassToVisibleSetCommand, Source={StaticResource bindingProxy}}"/>
+                    <MenuItem Header="Remove Class from Visible Set" Command="{Binding Data.RemoveSelectedClassFromVisibleSetCommand, Source={StaticResource bindingProxy}}"/>
+                    <MenuItem Header="Show Only This Class" Command="{Binding Data.ShowOnlySelectedClassCommand, Source={StaticResource bindingProxy}}"/>
+                </MenuItem>
+            </ContextMenu>
+            <Style x:Key="ActorRow" TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                <Setter Property="ContextMenu" Value="{StaticResource ActorContextMenu}"/>
+                <Setter Property="ToolTip" Value="{Binding CoverageToolTip}"/>
+            </Style>
         </ResourceDictionary>
     </Window.Resources>
     <Window.InputBindings>
         <KeyBinding Key="O" Modifiers="Control" Command="{Binding OpenFileCommand}"/>
-        <KeyBinding Key="O" Modifiers="Control+Shift" Command="{Binding AddFileCommand}"/>
-        <KeyBinding Key="S" Modifiers="Control" Command="{Binding SaveFileCommand}"/>
+        <KeyBinding Key="O" Modifiers="Control+Shift" Command="{Binding AddFilesCommand}"/>
+        <KeyBinding Key="S" Modifiers="Control" Command="{Binding SaveAllCommand}"/>
         <KeyBinding Key="S" Modifiers="Control+Shift" Command="{Binding SaveAsCommand}"/>
         <KeyBinding Key="Z" Modifiers="Control" Command="{Binding UndoCommand}"/>
         <KeyBinding Key="Y" Modifiers="Control" Command="{Binding RedoCommand}"/>
-        <KeyBinding Key="V" Modifiers="Control" Command="{Binding ToggleSelectedActorVisibilityCommand}"/>
         <KeyBinding Key="G" Modifiers="Control" Command="{Binding GroupSelectedActorsCommand}"/>
         <KeyBinding Key="G" Modifiers="Control+Shift" Command="{Binding UngroupActorsCommand}"/>
     </Window.InputBindings>
-    <xctk:BusyIndicator IsBusy="{Binding Path=IsBusy}" BusyContent="{Binding BusyText}">
+    <xctk:BusyIndicator IsBusy="{Binding IsBusy}" BusyContent="{Binding BusyText}">
         <DockPanel Background="{StaticResource EditorChrome}">
-            <Menu DockPanel.Dock="Top">
-                <MenuItem Header="File" Padding="4" >
-                    <MenuItem Header="Open" Command="{Binding OpenFileCommand}" InputGestureText="Ctrl+O" ToolTip="Open a level file (replaces current)"/>
-                    <MenuItem Header="Add File..." Command="{Binding AddFileCommand}" InputGestureText="Ctrl+Shift+O" ToolTip="Add another level file to the scene"/>
-                    <MenuItem Header="Load Related Levels" Command="{Binding LoadRelatedLevelsCommand}" ToolTip="Load all related level files for the current level" IsEnabled="{Binding HasAnyFileOpen}"/>
-                    <Separator />
-                    <MenuItem Header="Save All" Command="{Binding SaveFileCommand}" InputGestureText="Ctrl+S" ToolTip="Save all open files in-place" IsEnabled="{Binding HasAnyFileOpen}"/>
-                    <MenuItem Header="Save As..." Command="{Binding SaveAsCommand}" InputGestureText="Ctrl+Shift+S" ToolTip="Save selected file to another location" IsEnabled="{Binding HasAnyFileOpen}"/>
-                    <Separator />
-                    <MenuItem Name="Recents_MenuItem" Header="Recent" IsEnabled="false"/>
-                </MenuItem>
-                <MenuItem Header="Visible Sets" Padding="4">
-                    <MenuItem Header="Edit Visible Sets..." Command="{Binding OpenVisibleSetsManagerCommand}" IsEnabled="{Binding HasAnyFileOpen}"/>
-                    <MenuItem Header="Tinted volumetric preview" IsCheckable="True" IsChecked="{Binding TintVolumetricPreview}" IsEnabled="{Binding HasAnyFileOpen}"
-                              ToolTip="Unchecked: original game materials. Checked: add a faint cyan editor-only fill. Visibility is still controlled by Show Volumetric Meshes."/>
-                </MenuItem>
-                <MenuItem Header="Groups" Padding="4">
-                    <MenuItem Header="Group Selected Actors" Command="{Binding GroupSelectedActorsCommand}" IsEnabled="{Binding CanGroupSelectedActors}" InputGestureText="Ctrl+G"/>
-                    <MenuItem Header="Ungroup Actors" Command="{Binding UngroupActorsCommand}" IsEnabled="{Binding HasActiveTransformGroup}" InputGestureText="Ctrl+Shift+G"/>
-                    <MenuItem Header="Reselect Group" Command="{Binding ReselectGroupCommand}" IsEnabled="{Binding CanReselectGroup}"/>
-                </MenuItem>
-                <MenuItem Header="Edit" Padding="4">
-                    <MenuItem Header="Undo" Command="{Binding UndoCommand}" InputGestureText="Ctrl+Z"/>
-                    <MenuItem Header="Redo" Command="{Binding RedoCommand}" InputGestureText="Ctrl+Y"/>
+            <Menu DockPanel.Dock="Top" Padding="4,0" Visibility="{Binding CanEditScene, Converter={StaticResource BoolToVisibilityConverter}}">
+                <MenuItem Header="_File">
+                    <MenuItem Header="Open..." Command="{Binding OpenFileCommand}" InputGestureText="Ctrl+O"/>
+                    <MenuItem Header="Add Files..." Command="{Binding AddFilesCommand}" InputGestureText="Ctrl+Shift+O"/>
+                    <MenuItem Header="Load Related Levels" Command="{Binding LoadRelatedLevelsCommand}"/>
                     <Separator/>
-                    <MenuItem Header="Commit Changes" Command="{Binding CommitChangesCommand}"/>
+                    <MenuItem Header="Save All" Command="{Binding SaveAllCommand}" InputGestureText="Ctrl+S"/>
+                    <MenuItem Header="Save As..." Command="{Binding SaveAsCommand}" InputGestureText="Ctrl+Shift+S"/>
+                    <Separator/>
+                    <MenuItem x:Name="Recents_MenuItem" Header="Recent" IsEnabled="False"/>
+                </MenuItem>
+                <MenuItem Header="_Edit">
+                    <MenuItem Header="Undo" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo, Converter={StaticResource BoolEnabledConverter}}" InputGestureText="Ctrl+Z"/>
+                    <MenuItem Header="Redo" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo, Converter={StaticResource BoolEnabledConverter}}" InputGestureText="Ctrl+Y"/>
+                    <Separator/>
+                    <MenuItem Header="Commit Changes" Command="{Binding CommitChangesCommand}" IsEnabled="{Binding IsDirty, Converter={StaticResource BoolEnabledConverter}}"/>
                     <MenuItem Header="Reset Uncommitted Changes..." Click="ResetUncommittedChanges_Click" IsEnabled="{Binding IsDirty}"/>
                 </MenuItem>
+                <MenuItem Header="_View">
+                    <MenuItem Header="Focus Selected Actor" Command="{Binding FocusSelectedCommand}" InputGestureText="F"/>
+                    <MenuItem Header="Top Down" IsCheckable="True" IsChecked="{Binding IsOrthographicView}" InputGestureText="Numpad 5"/>
+                    <MenuItem Header="Local Coordinates" IsCheckable="True" IsChecked="{Binding UseLocalCoordsForWidget}" InputGestureText="L"/>
+                    <Separator/>
+                    <MenuItem Header="Open Selected Actor in Package Editor" Command="{Binding OpenInPackageEditorCommand}"/>
+                </MenuItem>
+                <MenuItem Header="Visible Sets">
+                    <MenuItem Header="Edit Visible Sets..." Command="{Binding OpenVisibleSetsManagerCommand}"/>
+                    <MenuItem Header="Use Visible Set Only" IsCheckable="True" IsChecked="{Binding UseVisibleSetOnly}"/>
+                    <MenuItem Header="Add Nearby Actors" Command="{Binding AddNearbyToVisibleSetCommand}"/>
+                    <MenuItem Header="Show Only Nearby Actors" Command="{Binding ShowOnlyNearbyCommand}"/>
+                    <MenuItem Header="Show All Actors" Command="{Binding ShowAllMeshesCommand}"/>
+                    <MenuItem Header="Clear Visible Set" Command="{Binding ClearVisibleSetCommand}"/>
+                </MenuItem>
+                <MenuItem Header="Groups">
+                    <MenuItem Header="Group Selected Actors" Command="{Binding GroupSelectedActorsCommand}" InputGestureText="Ctrl+G"/>
+                    <MenuItem Header="Ungroup Actors" Command="{Binding UngroupActorsCommand}" InputGestureText="Ctrl+Shift+G"/>
+                    <MenuItem Header="Reselect Group" Command="{Binding ReselectGroupCommand}"/>
+                </MenuItem>
+                <MenuItem Header="_Build" IsEnabled="{Binding CanEditScene}">
+                    <MenuItem Header="Bake Lighting in Lightmass Baker..." Click="OpenInLightmassBaker_Click"
+                              ToolTip="Opens the Lightmass Baker with the open files (read-only ones only cast shadows). It bakes the files as saved on disk."/>
+                </MenuItem>
+                <MenuItem Header="_Help">
+                    <MenuItem Header="Level Editor Help" Click="Help_Click"/>
+                </MenuItem>
             </Menu>
-            <WrapPanel x:Name="EditorToolbar" DockPanel.Dock="Top" TextElement.FontSize="11">
-                <WrapPanel Margin="4,3" VerticalAlignment="Center">
-                    <WrapPanel.Resources>
-                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Padding" Value="4,2"/></Style>
-                        <Style TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}"><Setter Property="Padding" Value="4,2"/></Style>
-                    </WrapPanel.Resources>
-                    <Button Content="Commit Changes" ToolTip="Commit changes made in Level Editor (does not save the file to disk!)" Command="{Binding CommitChangesCommand}">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsDirty}" Value="true">
-                                        <Setter Property="Background" Value="Yellow"/>
-                                        <Setter Property="Foreground" Value="Black"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
+
+            <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding OpenFiles}" Margin="6,3,6,0" Visibility="{Binding CanEditScene, Converter={StaticResource BoolToVisibilityConverter}}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button Command="{Binding Data.FocusFileCommand, Source={StaticResource bindingProxy}}" CommandParameter="{Binding}" ToolTip="{Binding FilePath}" Padding="12,6" Margin="0,0,3,0" Background="{StaticResource EditorPanel}">
+                            <StackPanel Orientation="Horizontal">
+                                <fa:ImageAwesome Icon="Regular_File" Width="12" Margin="0,0,8,0" Foreground="{StaticResource EditorText}"/>
+                                <TextBlock Text="{Binding FileName}"/>
+                                <TextBlock Text=" •" Foreground="{StaticResource EditorDirty}" Visibility="{Binding IsDirty, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                            </StackPanel>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <Border DockPanel.Dock="Top" Background="{StaticResource EditorPanel}" Padding="6" Margin="0,0,0,4" Visibility="{Binding CanEditScene, Converter={StaticResource BoolToVisibilityConverter}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Command="{Binding CommitChangesCommand}" IsEnabled="{Binding IsDirty, Converter={StaticResource BoolEnabledConverter}}" Style="{StaticResource CommitButton}" ToolTip="Apply editor transforms and light settings to the loaded packages. Use Save All to write them to disk.">
+                        <StackPanel Orientation="Horizontal"><fa:ImageAwesome Icon="Solid_Check" Width="13" Margin="0,0,7,0" Foreground="{StaticResource EditorText}"/><TextBlock Text="Commit Changes"/></StackPanel>
                     </Button>
-                    <Button Name="UndoMenuItem" Click="Undo_Clicked" ToolTip="Undo (Ctrl-Z)" IsEnabled="{Binding CanUndo, Converter={StaticResource BoolEnabledConverter}, Mode=OneWay}">
-                        <fa:ImageAwesome Icon="Solid_Undo" Width="16" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-                    </Button>
-                    <Button Name="RedoMenuItem" Click="Redo_Clicked" ToolTip="Redo (Ctrl-Y)" IsEnabled="{Binding CanRedo, Converter={StaticResource BoolEnabledConverter}, Mode=OneWay}">
-                        <fa:ImageAwesome Icon="Solid_Redo" Width="16" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-                    </Button>
-                    <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" />
-                    <RadioButton GroupName="WidgetMode" ToolTip="Translate" Command="{Binding ToggleTranslateCommand}" IsChecked="True">
-                        Translate
-                    </RadioButton>
-                    <RadioButton GroupName="WidgetMode" ToolTip="Rotate" Command="{Binding ToggleRotateCommand}">
-                        Rotate
-                    </RadioButton>
-                    <RadioButton GroupName="WidgetMode" ToolTip="Scale" Command="{Binding ToggleScaleCommand}">
-                        Scale
-                    </RadioButton>
-                    <RadioButton GroupName="WidgetMode" ToolTip="Uniform Scale" Command="{Binding ToggleUniformScaleCommand}">
-                        Uniform Scale
-                    </RadioButton>
-                    <Separator Name="SaveToggle_Separator" Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" />
-                    <ToggleButton Content="Local Coords" ToolTip="On: move/rotate along the actor's rotated axes. Off: use the level's fixed X/Y/Z axes. Scale always uses actor axes." IsChecked="{Binding UseLocalCoordsForWidget}"/>
-                    <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" />
-                    <TextBlock Text="Objects" VerticalAlignment="Center" Margin="8,0,4,0"/>
-                    <ComboBox Width="120" SelectedValuePath="Tag" SelectedValue="{Binding ObjectRenderMode}" ToolTip="Control how regular scene objects are rendered">
-                        <ComboBoxItem Content="Full" Tag="{x:Static local:ObjectRenderMode.Full}"/>
-                        <ComboBoxItem Content="Wireframe" Tag="{x:Static local:ObjectRenderMode.Wireframe}"/>
-                        <ComboBoxItem Content="Hidden" Tag="{x:Static local:ObjectRenderMode.Hidden}"/>
-                        <ComboBoxItem Content="Visible Set Only" Tag="{x:Static local:ObjectRenderMode.VisibleSetOnly}"/>
-                    </ComboBox>
-                    <TextBlock Text="Display Filters" VerticalAlignment="Center" Margin="8,0,4,0"/>
-                    <ComboBox x:Name="DisplayFilters_ComboBox" Width="165" SelectedIndex="0" SelectionChanged="DisplayFilters_ComboBox_SelectionChanged" PreviewMouseLeftButtonDown="DisplayFilters_ComboBox_PreviewMouseLeftButtonDown" ToolTip="Choose additional actor classes to display">
-                        <ComboBoxItem IsEnabled="False">
-                            <TextBlock Text="Select from dropdown" FontStyle="Italic" Foreground="Gray"/>
-                        </ComboBoxItem>
-                        <ComboBoxItem>
-                            <CheckBox Content="Show Lights"
-                                      IsChecked="{Binding ShowLights}"
-                                      ToolTip="Show light actors and static light collection components"/>
-                        </ComboBoxItem>
-                        <ComboBoxItem>
-                            <CheckBox Content="Show Collision"
-                                      IsChecked="{Binding ShowCollision}"
-                                      ToolTip="Show collision meshes"/>
-                        </ComboBoxItem>
-                        <ComboBoxItem>
-                            <CheckBox Content="Show Volumes"
-                                      IsChecked="{Binding ShowVolumes}"
-                                      ToolTip="Show volume wireframes"/>
-                        </ComboBoxItem>
-                        <ComboBoxItem>
-                            <CheckBox Content="Show Volumetric Meshes"
-                                      IsChecked="{Binding ShowVolumetrics}"
-                                      ToolTip="Show static and skeletal meshes identified by volumetric mesh or material names. Turn off to hide them and click objects behind them."/>
-                        </ComboBoxItem>
-                        <ComboBoxItem>
-                            <CheckBox Content="Outline Selected Volumetrics"
-                                      IsChecked="{Binding OutlineSelectedVolumetrics}"
-                                      ToolTip="Draw selected volumetric meshes with bright cyan edges and yellow bounds, without changing their game materials."/>
-                        </ComboBoxItem>
-                        <ComboBoxItem>
-                            <CheckBox Content="Show Emitters"
-                                      IsChecked="{Binding ShowEmitters}"
-                                      ToolTip="Show emitter actors as icon markers"/>
-                        </ComboBoxItem>
-                        <ComboBoxItem>
-                            <CheckBox Content="Show Location Actors"
-                                      IsChecked="{Binding ShowLocationActors}"
-                                      ToolTip="Show location actors (PlayerStart, BioStartLocation, Location, TargetPoint, SFXPointOfInterest)"/>
-                        </ComboBoxItem>
-                        <ComboBoxItem>
-                            <CheckBox Content="Show Sound Positions"
-                                      IsChecked="{Binding ShowSoundPositions}"
-                                      ToolTip="Show sound position actors (AmbientSound, WwiseMicPosOrient) as icon markers"/>
-                        </ComboBoxItem>
-                        <ComboBoxItem>
-                            <CheckBox Content="Show Cinematic Actors"
-                                      IsChecked="{Binding ShowCinematicActors}"
-                                      ToolTip="Show cinematic actors (BioStage wireframes, CameraActor markers, WwiseAmbientSound markers)"/>
-                        </ComboBoxItem>
-                        <ComboBoxItem>
-                            <CheckBox Content="Show Decal/Effect Actors"
-                                      IsChecked="{Binding ShowDecalActors}"
-                                      ToolTip="Show decal/effect placement actors (DecalActor, MaterialInstanceActor) as icon markers"/>
-                        </ComboBoxItem>
-                    </ComboBox>
-                    <TextBlock Text="Light Dist" VerticalAlignment="Center" Margin="8,0,4,0"/>
-                    <xctk:IntegerUpDown Value="{Binding LightRenderDistance}" Minimum="0" Maximum="1000000" Width="70"
-                                        VerticalContentAlignment="Center" FormatString="N0"
-                                        ToolTip="Only render lights within this many world units of the camera"/>
-                     <TextBlock Text="Visible Sets Dist" VerticalAlignment="Center" Margin="8,0,4,0"/>
-                     <xctk:IntegerUpDown Value="{Binding VisibleSetDistance}" Minimum="0" Maximum="1000000" Width="80"
-                                         VerticalContentAlignment="Center" FormatString="N0"
-                                         ToolTip="Maximum camera distance for rendering actors that are already in the visible set when Objects is set to Visible Set Only"/>
-                    <Grid>
-                        <CheckBox Content="Show Camera Coords"
-                                  IsChecked="{Binding ShowCameraCoordinates}"
-                                  ToolTip="Display the current camera world coordinates in the status bar"
-                                  VerticalAlignment="Center"
-                                  Padding="6,0,16,0"/>
-                        <TextBlock Text="▾"
-                                   FontSize="8"
-                                   Width="10"
-                                   Height="10"
-                                   HorizontalAlignment="Right"
-                                   VerticalAlignment="Bottom"
-                                   Margin="0,0,4,1"
-                                   TextAlignment="Center"
-                                   ToolTip="Camera coordinates actions"
-                                   MouseLeftButtonUp="CameraCoordinatesMenuGlyph_MouseLeftButtonUp">
-                            <TextBlock.ContextMenu>
-                                <ContextMenu>
-                                    <MenuItem Header="Copy Camera Coordinates"
-                                              Click="CopyCameraCoordinatesMenuItem_Click"/>
-                                    <MenuItem Header="Paste to Selected Actor"
-                                              Click="PasteCameraCoordinatesMenuItem_Click"
-                                              IsEnabled="{Binding SelectedActor, Converter={StaticResource NullEnabledConverter}}"/>
-                                </ContextMenu>
-                            </TextBlock.ContextMenu>
-                        </TextBlock>
-                    </Grid>
-                    <CheckBox Content="Turbo Move"
-                              IsChecked="{Binding TurboCameraMovementEnabled}"
-                              ToolTip="Multiply camera movement speed for large levels"
-                              VerticalAlignment="Center"
-                              Margin="8,0,0,0"/>
-                    <TextBlock Text="Turbo x"
-                               VerticalAlignment="Center"
-                               Margin="8,0,4,0"/>
-                    <xctk:IntegerUpDown Value="{Binding TurboCameraMovementMultiplier}"
-                                        Minimum="1"
-                                        Maximum="100"
-                                        Width="56"
-                                        VerticalContentAlignment="Center"
-                                        IsEnabled="{Binding TurboCameraMovementEnabled}"
-                                        ToolTip="Turbo multiplier. Defaults to 10x."/>
-                </WrapPanel>
-            </WrapPanel>
-
-            <StatusBar Height="23" DockPanel.Dock="Bottom">
-                <sharedToolControls:StatusBarGameIDIndicator Visibility="{Binding HasAnyFileOpen, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                 GameType="{Binding Game}" Margin="0,-4"/>
-                <StatusBarItem>
-                    <TextBlock x:Name="StatusBar_LeftMostText" Text="Select package file to load"/>
-                </StatusBarItem>
-                <StatusBarItem Visibility="{Binding SelectedActor, Converter={StaticResource NullVisibilityConverter}}">
-                    <TextBlock Text="{Binding SelectedActor.Export.ObjectName.Instanced, StringFormat='Selected: {0}'}" Foreground="#81B3DD"/>
-                </StatusBarItem>
-                <StatusBarItem Visibility="{Binding HasAnyFileOpen, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <TextBlock Text="{Binding CurrentModeName, StringFormat='Mode: {0}'}" Foreground="Gray"/>
-                </StatusBarItem>
-                <StatusBarItem>
-                    <TextBlock Text="{Binding CameraCoordinatesDisplayText}" Foreground="Gray"/>
-                </StatusBarItem>
-            </StatusBar>
-            <Grid Margin="4,0,4,4">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition MinWidth="210" Width="280"/>
-                    <ColumnDefinition MinWidth="5" MaxWidth="5"/>
-                    <ColumnDefinition Width="*" MinWidth="300"/>
-                    <ColumnDefinition MinWidth="5" MaxWidth="5"/>
-                    <ColumnDefinition MinWidth="340" Width="390"/>
-                </Grid.ColumnDefinitions>
-
-
-                <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch"/>
-                <GridSplitter Grid.Column="3" Width="5" HorizontalAlignment="Stretch"/>
-
-                <DockPanel Grid.Column="0" Background="{StaticResource EditorPanel}">
-                    <Border DockPanel.Dock="Top" Style="{StaticResource EditorDockTitle}">
-                        <TextBlock Text="World Outliner" FontWeight="SemiBold"/>
-                    </Border>
-                    <CheckBox DockPanel.Dock="Top" Content="Group by category within each level" IsChecked="{Binding GroupActorsByCategory}" Margin="8"
-                              ToolTip="Browsing categories only; this does not create or change transform groups."/>
-                    <StackPanel  DockPanel.Dock="Top" Orientation="Horizontal" VerticalAlignment="Center" Margin="5,0,0,0" Height="24">
-                        <xctk:WatermarkTextBox Watermark="UIndex" Name="Goto_TextBox" Width="70" KeyUp="Goto_TextBox_KeyUp" IsEnabled="{Binding HasAnyFileOpen}"  VerticalContentAlignment="Center"/>
-                        <Button Content="Goto #" Click="GotoButton_Clicked" IsEnabled="{Binding HasAnyFileOpen}" Style="{StaticResource {x:Type Button}}" Padding="7,0"/>
-                    </StackPanel>
-                    <xctk:WatermarkTextBox DockPanel.Dock="Top" Watermark="Search actors..." Name="ActorFilter_TextBox" Margin="5,2,5,2" Height="22"
-                                           KeyUp="ActorFilter_TextBox_KeyUp" IsEnabled="{Binding HasAnyFileOpen}" VerticalContentAlignment="Center"/>
-
-                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding TextBelowActors}" TextWrapping="Wrap"/>
-
-                    <ListBox DockPanel.Dock="Bottom" ItemsSource="{Binding ActorsView}" Name="MeshExportsList" HorizontalContentAlignment="Stretch"
-                             PreviewMouseLeftButtonDown="MeshExportsList_PreviewMouseLeftButtonDown"
-                             MouseDoubleClick="MeshExportsList_MouseDoubleClick"
-                             PreviewMouseRightButtonDown="MeshExportsList_PreviewMouseRightButtonDown"
-                             SelectionChanged="MeshExportsList_SelectionChanged"
-                             SelectionMode="Extended"
-                             VirtualizingPanel.IsVirtualizingWhenGrouping="True"
-                             VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling">
-                        <ListBox.GroupStyle>
-                            <GroupStyle>
-                                <GroupStyle.ContainerStyle>
-                                    <Style TargetType="{x:Type GroupItem}">
-                                        <Setter Property="Template">
-                                            <Setter.Value>
-                                                <ControlTemplate TargetType="{x:Type GroupItem}">
-                                                    <Expander IsExpanded="{Binding Name.IsActorListExpanded, Mode=TwoWay, FallbackValue=True}" Margin="0,2,0,0">
-                                                        <Expander.Header>
-                                                            <DockPanel x:Name="FileGroupHeader" Background="{StaticResource EditorChrome}">
-                                                                <Button DockPanel.Dock="Right" Content="X" Padding="4,0" Margin="2,0"
-                                                                        Command="{Binding Data.CloseFileCommand, Source={StaticResource bindingProxy}}"
-                                                                        CommandParameter="{Binding Name}" ToolTip="Close this file" FontSize="10"/>
-                                                                <Button DockPanel.Dock="Right" Content="Save" Padding="4,0" Margin="2,0"
-                                                                        Command="{Binding Data.SaveSingleFileCommand, Source={StaticResource bindingProxy}}"
-                                                                        CommandParameter="{Binding Name}" ToolTip="Save this file" FontSize="10"/>
-                                                                <Button DockPanel.Dock="Right" Content="Commit" Padding="4,0" Margin="2,0"
-                                                                        Command="{Binding Data.CommitSingleFileCommand, Source={StaticResource bindingProxy}}"
-                                                                        CommandParameter="{Binding Name}" ToolTip="Commit Level Editor changes for this file" FontSize="10"/>
-                                                                <ToggleButton DockPanel.Dock="Right" Padding="2,0" Margin="2,0"
-                                                                              IsChecked="{Binding Name.IsReadOnly, Mode=TwoWay}"
-                                                                              ToolTip="Toggle read-only — actors cannot be edited when enabled">
-                                                                    <Grid Width="12" Height="12">
-                                                                        <fa:ImageAwesome Icon="Solid_Lock" Width="12"
-                                                                                         Visibility="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=ToggleButton}, Converter={StaticResource BoolToVisibilityConverter}}"/>
-                                                                        <fa:ImageAwesome Icon="Solid_LockOpen" Width="12"
-                                                                                         Visibility="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=ToggleButton}, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter='Not'}"/>
-                                                                    </Grid>
-                                                                </ToggleButton>
-                                                                <TextBlock Text="{Binding Name.FileName}" FontWeight="Bold" Padding="4,2" VerticalAlignment="Center"/>
-                                                            </DockPanel>
-                                                        </Expander.Header>
-                                                        <ItemsPresenter/>
-                                                    </Expander>
-                                                    <ControlTemplate.Triggers>
-                                                        <DataTrigger Binding="{Binding Name}" Value="{x:Null}">
-                                                            <Setter TargetName="FileGroupHeader" Property="Visibility" Value="Collapsed"/>
-                                                        </DataTrigger>
-                                                    </ControlTemplate.Triggers>
-                                                </ControlTemplate>
-                                            </Setter.Value>
-                                        </Setter>
-                                    </Style>
-                                </GroupStyle.ContainerStyle>
-                            </GroupStyle>
-                            <GroupStyle>
-                                <GroupStyle.HeaderTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{StaticResource EditorMuted}" Margin="12,6,4,3"/>
-                                    </DataTemplate>
-                                </GroupStyle.HeaderTemplate>
-                            </GroupStyle>
-                        </ListBox.GroupStyle>
-                        <ListBox.Resources>
-                            <DataTemplate DataType="{x:Type local:ActorProxy}">
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Stretch" Margin="0" x:Name="ExportContainer">
-                                    <StackPanel>
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="{Binding Export.UIndex, Mode=OneTime}" VerticalAlignment="Center" Margin="0,0,5,0" FontWeight="Bold" ToolTip="Export index"/>
-                                            <TextBlock Text="{Binding DisplayText, Mode=OneTime}" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </StackPanel>
-                                </StackPanel>
-                                <DataTemplate.Triggers>
-                                    <DataTrigger Binding="{Binding IsDirty}" Value="true">
-                                        <Setter Property="Background" Value="Yellow" TargetName="ExportContainer"/>
-                                    </DataTrigger>
-                                </DataTemplate.Triggers>
-                            </DataTemplate>
-                            <ContextMenu x:Key="MyMenu">
-                                <MenuItem Header="Focus Camera" Command="{Binding Data.FocusSelectedCommand, Source={StaticResource bindingProxy}}" InputGestureText="F"/>
-                                <MenuItem Header="Open in Package Editor" Command="{Binding Data.OpenInPackageEditorCommand, Source={StaticResource bindingProxy}}"/>
-                                <Separator/>
-                                <MenuItem Header="Show Only This Actor" Command="{Binding Data.ShowOnlySelectedCommand, Source={StaticResource bindingProxy}}"/>
-                                <MenuItem Header="Add This Actor to Visible Set" Command="{Binding Data.AddSelectedToVisibleSetCommand, Source={StaticResource bindingProxy}}" InputGestureText="Ctrl+V (Toggle)" ToolTip="Adds selected actor to the visible set. Ctrl+V toggles add/remove based on current state."/>
-                                <MenuItem Header="Remove This Actor from Visible Set" Command="{Binding Data.RemoveSelectedFromVisibleSetCommand, Source={StaticResource bindingProxy}}" InputGestureText="Ctrl+V (Toggle)" ToolTip="Removes selected actor from the visible set. Ctrl+V toggles add/remove based on current state."/>
-                                <Separator/>
-                                <MenuItem Header="Show Only This Class" Command="{Binding Data.ShowOnlySelectedClassCommand, Source={StaticResource bindingProxy}}"/>
-                                <MenuItem Header="Add This Class to Visible Set" Command="{Binding Data.AddSelectedClassToVisibleSetCommand, Source={StaticResource bindingProxy}}"/>
-                                <MenuItem Header="Remove This Class from Visible Set" Command="{Binding Data.RemoveSelectedClassFromVisibleSetCommand, Source={StaticResource bindingProxy}}"/>
-                                <Separator/>
-                                <MenuItem Header="Clear All Sets" Command="{Binding Data.ClearVisibleSetCommand, Source={StaticResource bindingProxy}}"/>
-                                <MenuItem Header="Show All" Command="{Binding Data.ShowAllMeshesCommand, Source={StaticResource bindingProxy}}"/>
-                                <Separator/>
-                                <MenuItem Header="Group Selected Actors" Command="{Binding Data.GroupSelectedActorsCommand, Source={StaticResource bindingProxy}}" IsEnabled="{Binding Data.CanGroupSelectedActors, Source={StaticResource bindingProxy}}" InputGestureText="Ctrl+G"/>
-                                <MenuItem Header="Ungroup Actors" Command="{Binding Data.UngroupActorsCommand, Source={StaticResource bindingProxy}}" IsEnabled="{Binding Data.HasActiveTransformGroup, Source={StaticResource bindingProxy}}" InputGestureText="Ctrl+Shift+G"/>
-                            </ContextMenu>
-                            <Style TargetType="{x:Type ListBoxItem}">
-                                <Setter Property="ContextMenu" Value="{StaticResource MyMenu}"/>
-                                <Setter Property="Padding" Value="0"/>
-                            </Style>
-                        </ListBox.Resources>
-                    </ListBox>
-                </DockPanel>
-
-                <DockPanel Grid.Column="2" Background="{StaticResource EditorPanel}">
-                    <Border DockPanel.Dock="Top" Style="{StaticResource EditorDockTitle}">
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="Focus Selected" Command="{Binding FocusSelectedCommand}" Padding="7,3"/>
-                            <TextBlock Text="Viewport" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        </DockPanel>
-                    </Border>
-                    <WrapPanel x:Name="ViewportOptions" DockPanel.Dock="Top" Margin="6">
-                        <CheckBox Content="Game Shaders" IsChecked="{Binding UseGameShaders}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <ComboBox Width="125" SelectedValuePath="Tag" SelectedValue="{Binding LightingMode}" ToolTip="Lighting is independent of object visibility.">
-                            <ComboBoxItem Content="Level lighting" Tag="{x:Static scene3D:ViewportLightingMode.Level}"/>
-                            <ComboBoxItem Content="Preview lighting" Tag="{x:Static scene3D:ViewportLightingMode.Preview}"/>
-                            <ComboBoxItem Content="Unlit" Tag="{x:Static scene3D:ViewportLightingMode.Unlit}"/>
-                        </ComboBox>
-                        <CheckBox Content="Dynamic Lights" IsChecked="{Binding UseDynamicLighting}" VerticalAlignment="Center" Margin="8,0"
-                                  ToolTip="Controls real-time illumination, not marker display. Baked contributions remain in lightmaps."/>
-                        <CheckBox Content="Lightmaps" IsChecked="{Binding UseLightMaps}" VerticalAlignment="Center"
-                                  ToolTip="Show baked texture and vertex lighting."/>
-                        <CheckBox x:Name="TopDownToggle" Content="Top Down" Margin="8,0,0,0" VerticalAlignment="Center"
-                                  ToolTip="Toggle top-down orthographic view (Numpad 5)" IsChecked="{Binding IsOrthographicView}"/>
+                    <WrapPanel VerticalAlignment="Center">
+                        <Button Command="{Binding OpenFileCommand}" ToolTip="Open a level (Ctrl+O)"><StackPanel Orientation="Horizontal"><fa:ImageAwesome Icon="Regular_FolderOpen" Width="14" Margin="0,0,7,0" Foreground="{StaticResource EditorText}"/><TextBlock Text="Open"/></StackPanel></Button>
+                        <Button Command="{Binding SaveAllCommand}" ToolTip="Save all open packages (Ctrl+S)"><StackPanel Orientation="Horizontal"><fa:ImageAwesome Icon="Regular_Save" Width="14" Margin="0,0,7,0" Foreground="{StaticResource EditorText}"/><TextBlock Text="Save All"/></StackPanel></Button>
+                        <Button x:Name="UndoMenuItem" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo, Converter={StaticResource BoolEnabledConverter}}" ToolTip="Undo (Ctrl+Z)" AutomationProperties.Name="Undo"><fa:ImageAwesome Icon="Solid_Undo" Width="14" Foreground="{StaticResource EditorText}"/></Button>
+                        <Button x:Name="RedoMenuItem" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo, Converter={StaticResource BoolEnabledConverter}}" ToolTip="Redo (Ctrl+Y)" AutomationProperties.Name="Redo"><fa:ImageAwesome Icon="Solid_Redo" Width="14" Foreground="{StaticResource EditorText}"/></Button>
+                        <Border Style="{StaticResource EditorToolbarSeparator}"/>
+                        <Border Background="{StaticResource EditorInput}" CornerRadius="2" Padding="2">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton GroupName="WidgetMode" Content="Move" Command="{Binding ToggleTranslateCommand}" IsChecked="True" ToolTip="Translate the selected actor"/>
+                                <RadioButton GroupName="WidgetMode" Content="Rotate" Command="{Binding ToggleRotateCommand}"/>
+                                <RadioButton GroupName="WidgetMode" Content="Scale" Command="{Binding ToggleScaleCommand}"/>
+                                <RadioButton GroupName="WidgetMode" Content="Uniform" Command="{Binding ToggleUniformScaleCommand}" ToolTip="Scale uniformly"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource EditorToolbarSeparator}"/>
+                        <ToggleButton Content="Local" IsChecked="{Binding UseLocalCoordsForWidget}" ToolTip="Use local transform axes (L). Off uses world axes."/>
+                        <xctk:DropDownButton Content="Transform settings" Style="{StaticResource EditorDropDownButton}" Margin="4,0,0,0"
+                                             ToolTip="Snapping and numeric increments for all actors" AutomationProperties.Name="Transform settings">
+                            <xctk:DropDownButton.DropDownContent>
+                                <local:TransformSettingsPanel DataContext="{Binding Data, Source={StaticResource bindingProxy}}"/>
+                            </xctk:DropDownButton.DropDownContent>
+                        </xctk:DropDownButton>
                     </WrapPanel>
-                    <scene3D:SceneRenderControl x:Name="SceneViewer"/>
                 </DockPanel>
+            </Border>
 
+            <Border DockPanel.Dock="Top" Background="#351519" BorderBrush="#F05252" BorderThickness="0,0,0,2" Padding="20,16" Margin="0,0,0,4"
+                    Visibility="{Binding IsBakePreview, Converter={StaticResource BoolToVisibilityConverter}}">
+                <TextBlock Text="BAKED LIGHTING PREVIEW" Foreground="#FF6464" FontSize="30" FontWeight="Bold"
+                           HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
+            </Border>
 
-                <DockPanel Grid.Column="4" Background="{StaticResource EditorPanel}">
-                    <Border DockPanel.Dock="Top" Style="{StaticResource EditorDockTitle}">
-                        <TextBlock Text="Details" FontWeight="SemiBold"/>
-                    </Border>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel>
-                    <GroupBox DockPanel.Dock="Top" Header="Transform Group" Margin="5,0,5,5" BorderThickness="2" Padding="5"
-                              IsEnabled="{Binding HasAnyFileOpen}">
-                        <StackPanel>
-                            <TextBlock Text="{Binding ActiveTransformGroupSummary}" TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </GroupBox>
-                    <GroupBox DockPanel.Dock="Bottom" Header="Snap" Margin="5,5,5,0" BorderThickness="2" Padding="5"
-                              DataContext="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}">
+            <Border DockPanel.Dock="Bottom" Padding="8,4" BorderBrush="{StaticResource EditorBorder}" BorderThickness="0,1,0,0" Visibility="{Binding CanEditScene, Converter={StaticResource BoolToVisibilityConverter}}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding CurrentModeName}" Foreground="{StaticResource EditorMuted}" Margin="12,0,0,0"/>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding CameraCoordinatesDisplayText}" Foreground="{StaticResource EditorMuted}" Margin="8,0"/>
+                    <!--the selected actor, and the file it's in-->
+                    <TextBlock DockPanel.Dock="Right" Foreground="#81B3DD" Margin="12,0" ToolTip="{Binding SelectedActor.OwningFile.FilePath}"><Run Text="{Binding SelectedActor.ActorName, Mode=OneWay, TargetNullValue=''}"/><Run Text="{Binding SelectedActor.OwningFileName, Mode=OneWay, StringFormat=' ({0})', TargetNullValue=''}"/></TextBlock>
+                    <sharedToolControls:StatusBarGameIDIndicator DockPanel.Dock="Left" GameType="{Binding Game}" Visibility="{Binding HasAnyFileOpen, Converter={StaticResource BoolToVisibilityConverter}}" Margin="0,-3,8,-3"/>
+                    <TextBlock x:Name="StatusBar_LeftMostText" Text="Open a level package to begin" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+            </Border>
+
+            <Grid Margin="4,0,4,4">
+                <Grid.RowDefinitions><RowDefinition Height="*" MinHeight="300"/><RowDefinition x:Name="ChangesSplitterRow" Height="5"/><RowDefinition x:Name="ChangesRow" Height="136" MinHeight="75"/></Grid.RowDefinitions>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="280" MinWidth="270"/><ColumnDefinition Width="5"/><ColumnDefinition Width="*" MinWidth="300"/><ColumnDefinition x:Name="DetailsSplitterColumn" Width="5"/><ColumnDefinition x:Name="DetailsColumn" Width="360" MinWidth="340"/></Grid.ColumnDefinitions>
+                    <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch"/>
+                    <GridSplitter Grid.Column="3" Width="5" HorizontalAlignment="Stretch" Visibility="{Binding CanEditScene, Converter={StaticResource BoolToVisibilityConverter}}"/>
+
+                    <TabControl Grid.Column="0" Style="{StaticResource EditorDockTabs}" ItemContainerStyle="{StaticResource EditorDockTab}">
+                        <TabItem Header="World Outliner" IsSelected="True">
+                            <DockPanel Background="{StaticResource EditorPanel}">
+                                <DockPanel DockPanel.Dock="Top" Margin="8,8,8,0">
+                                    <Button DockPanel.Dock="Right" Content="Collapse all" Click="CollapseOutlinerGroups_Clicked" IsEnabled="{Binding HasAnyFileOpen}" Padding="5,4" Margin="6,0,0,0" VerticalAlignment="Center" ToolTip="Collapse all outliner categories and level groups"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="Group by" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{StaticResource EditorMuted}"/>
+                                        <RadioButton x:Name="GroupByLevelButton" GroupName="OutlinerGrouping" Content="Level" IsChecked="{Binding GroupActorsByLevel}" Padding="6,4" ToolTip="Group actors by their level package"/>
+                                        <RadioButton x:Name="GroupByCategoryButton" GroupName="OutlinerGrouping" Content="Category" IsChecked="{Binding GroupActorsByCategory}" Padding="6,4" ToolTip="Group actors by category across all loaded levels"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <Grid DockPanel.Dock="Top" Margin="8">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="60"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <xctk:WatermarkTextBox x:Name="ActorFilter_TextBox" Watermark="Search actors" TextChanged="ActorFilter_TextBox_TextChanged" IsEnabled="{Binding HasAnyFileOpen}" AutomationProperties.Name="Search actors, tags, or export index" ToolTip="Search actors, tags, or #ID"/>
+                                    <xctk:WatermarkTextBox x:Name="Goto_TextBox" Grid.Column="1" Watermark="#ID" Margin="5,0,0,0" KeyUp="Goto_TextBox_KeyUp" IsEnabled="{Binding HasAnyFileOpen}" AutomationProperties.Name="Export index" ToolTip="Export index"/>
+                                    <Button Grid.Column="2" Content="Go to" Click="GotoButton_Clicked" IsEnabled="{Binding HasAnyFileOpen}" Padding="8,3" Margin="5,0,0,0"/>
+                                </Grid>
+                                <TextBlock DockPanel.Dock="Bottom" Text="{Binding Actors.BindableCount, StringFormat='{}{0} actors loaded'}" Margin="9,7" Foreground="{StaticResource EditorMuted}" FontSize="11"/>
+                                <ListBox x:Name="MeshExportsList" ItemsSource="{Binding ActorsView}" SelectionMode="Extended" SelectionChanged="MeshExportsList_SelectionChanged" MouseDoubleClick="MeshExportsList_MouseDoubleClick" ItemContainerStyle="{StaticResource ActorRow}" IsVisibleChanged="MeshExportsList_IsVisibleChanged"
+                                         VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True">
+                                    <ListBox.GroupStyle>
+                                        <GroupStyle>
+                                            <GroupStyle.ContainerStyle>
+                                                <Style TargetType="GroupItem">
+                                                    <Setter Property="Template">
+                                                        <Setter.Value>
+                                                            <ControlTemplate TargetType="GroupItem">
+                                                                <Expander Style="{StaticResource OutlinerGroupExpander}" IsExpanded="{Binding IsExpanded, Mode=TwoWay}"
+                                                                          Header="{TemplateBinding Content}" HeaderTemplate="{TemplateBinding ContentTemplate}">
+                                                                    <Expander.DataContext>
+                                                                        <MultiBinding Converter="{StaticResource OutlinerGroupStateConverter}" Mode="OneWay">
+                                                                            <Binding Path="Content" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                                            <Binding Path="Data" Source="{StaticResource bindingProxy}"/>
+                                                                        </MultiBinding>
+                                                                    </Expander.DataContext>
+                                                                    <ItemsPresenter/>
+                                                                </Expander>
+                                                            </ControlTemplate>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </Style>
+                                            </GroupStyle.ContainerStyle>
+                                            <GroupStyle.HeaderTemplate>
+                                                <DataTemplate>
+                                                    <ContentControl Content="{Binding}" HorizontalContentAlignment="Stretch">
+                                                        <ContentControl.Style>
+                                                            <Style TargetType="ContentControl">
+                                                                <Setter Property="ContentTemplate" Value="{StaticResource OutlinerCategoryHeader}"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsBottomLevel}" Value="True">
+                                                                        <Setter Property="ContentTemplate" Value="{StaticResource OutlinerLevelHeader}"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </ContentControl.Style>
+                                                    </ContentControl>
+                                                </DataTemplate>
+                                            </GroupStyle.HeaderTemplate>
+                                        </GroupStyle>
+                                    </ListBox.GroupStyle>
+                                    <ListBox.ItemTemplate><DataTemplate>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="19"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="12"/></Grid.ColumnDefinitions>
+                                            <fa:ImageAwesome Width="12" HorizontalAlignment="Left">
+                                                <fa:ImageAwesome.Style><Style TargetType="fa:ImageAwesome"><Setter Property="Icon" Value="Solid_Cube"/><Setter Property="Foreground" Value="#CDB374"/><Style.Triggers><DataTrigger Binding="{Binding Category}" Value="Lights"><Setter Property="Icon" Value="Solid_Lightbulb"/><Setter Property="Foreground" Value="#F0C04F"/></DataTrigger></Style.Triggers></Style></fa:ImageAwesome.Style>
+                                            </fa:ImageAwesome>
+                                            <TextBlock Grid.Column="1" Text="{Binding DisplayText}" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding IndexLabel}" Margin="8,0,0,0" FontSize="11" Opacity="0.8"/>
+                                            <TextBlock Grid.Column="3" Text="•" Foreground="{StaticResource EditorDirty}" HorizontalAlignment="Right" Visibility="{Binding IsDirty, Converter={StaticResource BoolToVisibilityConverter}}" ToolTip="Uncommitted change"/>
+                                        </Grid>
+                                    </DataTemplate></ListBox.ItemTemplate>
+                                </ListBox>
+                            </DockPanel>
+                        </TabItem>
+                        <TabItem Header="Place Actors" Visibility="{Binding CanEditScene, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <local:PlaceActorsPanel/>
+                        </TabItem>
+                        <TabItem Header="Terrain" Visibility="{Binding CanEditScene, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <local:TerrainPanel/>
+                        </TabItem>
+                        <TabItem Header="Problems">
+                            <local:ProblemsPanel/>
+                        </TabItem>
+                    </TabControl>
+
+                    <DockPanel Grid.Column="2" Background="{StaticResource EditorPanel}">
+                        <Border DockPanel.Dock="Top" Background="{StaticResource EditorChrome}"><Border Style="{StaticResource EditorDockTitle}"><TextBlock Text="Viewport" FontWeight="SemiBold"/></Border></Border>
+                        <Border DockPanel.Dock="Top" Padding="5" Background="{StaticResource EditorPanel}" Visibility="{Binding CanEditScene, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Command="{Binding FocusSelectedCommand}" ToolTip="Focus the camera on the selected actor (F)" Padding="7,4" VerticalAlignment="Top"><StackPanel Orientation="Horizontal"><fa:ImageAwesome Icon="Solid_Expand" Width="12" Margin="0,0,6,0" Foreground="{StaticResource EditorText}"/><TextBlock Text="Focus Selected"/></StackPanel></Button>
+                                <WrapPanel>
+                                    <Menu Background="Transparent">
+                                        <MenuItem x:Name="LightingMenu" Header="{Binding LightingMenuHeader}" Padding="7,4" ToolTip="Choose viewport lighting and isolate lightmaps or runtime lighting.">
+                                            <MenuItem x:Name="LevelLightingMenuItem" Header="Level lighting" IsChecked="{Binding IsLevelLighting, Mode=OneWay}" Command="{Binding SetLightingModeCommand}" CommandParameter="{x:Static scene3D:ViewportLightingMode.Level}" StaysOpenOnClick="True" ToolTip="Use the level's lightmaps and runtime lighting. Unsupported materials use neutral lighting."/>
+                                            <MenuItem x:Name="PreviewLightingMenuItem" Header="Preview lighting" IsChecked="{Binding IsPreviewLighting, Mode=OneWay}" Command="{Binding SetLightingModeCommand}" CommandParameter="{x:Static scene3D:ViewportLightingMode.Preview}" StaysOpenOnClick="True" ToolTip="Preview direct lighting and approximate shadows from the current level lights and geometry, without sampling existing lightmaps and shadowmaps. Eligibility follows the selected assignment policy. Does not include baked bounced lighting. Unsupported materials use neutral lighting."/>
+                                            <MenuItem Header="Preview / bake assignments">
+                                                <MenuItem Header="Preserve existing assignments" IsChecked="{Binding PreserveAssignments, Mode=OneWay}" Command="{Binding SetAssignmentPolicyCommand}" CommandParameter="{x:Static lightmass:LightAssignmentPolicy.PreserveExistingAssignments}" StaysOpenOnClick="True"/>
+                                                <MenuItem Header="Recompute assignments" IsChecked="{Binding RecomputeAssignments, Mode=OneWay}" Command="{Binding SetAssignmentPolicyCommand}" CommandParameter="{x:Static lightmass:LightAssignmentPolicy.RecomputeAssignments}" StaysOpenOnClick="True"/>
+                                            </MenuItem>
+                                            <MenuItem x:Name="NeutralLightingMenuItem" Header="Neutral lighting" IsChecked="{Binding IsNeutralLighting, Mode=OneWay}" Command="{Binding SetLightingModeCommand}" CommandParameter="{x:Static scene3D:ViewportLightingMode.Neutral}" StaysOpenOnClick="True" ToolTip="Use a neutral light to inspect materials and geometry, independent of the level's lights and lightmaps."/>
+                                            <MenuItem x:Name="UnlitMenuItem" Header="Unlit" IsChecked="{Binding IsUnlit, Mode=OneWay}" Command="{Binding SetLightingModeCommand}" CommandParameter="{x:Static scene3D:ViewportLightingMode.Unlit}" StaysOpenOnClick="True" ToolTip="Show material colors without lighting."/>
+                                            <Separator/>
+                                            <MenuItem x:Name="DynamicLightingMenuItem" Header="Runtime lighting" IsCheckable="True" IsChecked="{Binding UseDynamicLighting}" IsEnabled="{Binding IsLevelLighting}" StaysOpenOnClick="True" ToolTip="Include lighting evaluated at runtime, including lights with precomputed shadowmaps. Lights baked into a lightmap remain part of that lightmap."/>
+                                            <MenuItem x:Name="LightMapsMenuItem" Header="Lightmaps" IsCheckable="True" IsChecked="{Binding UseLightMaps}" IsEnabled="{Binding IsLevelLighting}" StaysOpenOnClick="True" ToolTip="Include baked texture and vertex lighting. Turn off Runtime lighting to view lightmaps alone."/>
+                                        </MenuItem>
+                                    </Menu>
+                                    <Menu Background="Transparent"><MenuItem Header="View settings ▾" Padding="7,4">
+                                        <MenuItem Header="Objects">
+                                            <MenuItem Header="Full" Click="FullObjects_Click"/>
+                                            <MenuItem Header="Wireframe" Click="WireframeObjects_Click"/>
+                                            <MenuItem Header="Hidden" Click="HiddenObjects_Click"/>
+                                            <MenuItem Header="Visible Set Only" IsCheckable="True" IsChecked="{Binding UseVisibleSetOnly}"/>
+                                        </MenuItem>
+                                        <MenuItem Header="Game Materials" IsCheckable="True" IsChecked="{Binding RenderContext.UseGameShaders}"/>
+                                        <MenuItem Header="Frustum Culling" IsCheckable="True" IsChecked="{Binding UseFrustumCulling}"/>
+                                        <MenuItem Header="Camera Coordinates" IsCheckable="True" IsChecked="{Binding ShowCameraCoordinates}"/>
+                                        <MenuItem Header="Copy Camera Coordinates" Click="CopyCameraCoordinatesMenuItem_Click"/>
+                                        <MenuItem Header="Paste Coordinates to Selected Actor" Click="PasteCameraCoordinatesMenuItem_Click"/>
+                                        <MenuItem Header="Turbo Camera Movement" IsCheckable="True" IsChecked="{Binding TurboCameraMovementEnabled}"/>
+                                        <MenuItem StaysOpenOnClick="True"><MenuItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="Turbo multiplier" Width="110"/><xctk:IntegerUpDown Width="80" Minimum="1" Maximum="1000" Value="{Binding TurboCameraMovementMultiplier}"/></StackPanel></MenuItem.Header></MenuItem>
+                                        <MenuItem StaysOpenOnClick="True"><MenuItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="Visible set distance" Width="110"/><xctk:IntegerUpDown Width="80" Minimum="0" Maximum="1000000" Value="{Binding VisibleSetDistance}"/></StackPanel></MenuItem.Header></MenuItem>
+                                        <MenuItem StaysOpenOnClick="True"><MenuItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="Light distance" Width="110"/><xctk:IntegerUpDown Width="80" Minimum="0" Maximum="1000000" Value="{Binding LightRenderDistance}"/></StackPanel></MenuItem.Header></MenuItem>
+                                    </MenuItem></Menu>
+                                    <ToggleButton Content="Top Down" IsChecked="{Binding IsOrthographicView}" Padding="7,4" ToolTip="Toggle top-down orthographic view (Numpad 5)"/>
+                                    <StackPanel Orientation="Horizontal" Margin="6,0,0,0" Visibility="{Binding IsOrthographicView, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                ToolTip="Hide everything above this height, to see beneath a level's ceilings. Starts at the camera's height when Top Down is turned on.">
+                                        <TextBlock Text="Clip height" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <xctk:SingleUpDown Width="90" Value="{Binding TopDownClipHeight}" Increment="100" FormatString="F0" VerticalAlignment="Center" AutomationProperties.Name="Top-down clip height"/>
+                                    </StackPanel>
+                                    <Menu Background="Transparent">
+                                        <MenuItem x:Name="DisplayFilters_Menu" Header="Show ▾" Padding="7,4">
+                                            <Separator/>
+                                            <MenuItem Header="Lights" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ShowLights}"/>
+                                            <MenuItem Header="Volumes" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ShowVolumes}"/>
+                                            <MenuItem Header="Volumetric Meshes" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ShowVolumetrics}"/>
+                                            <MenuItem Header="Tint Volumetric Preview" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding TintVolumetricPreview}"/>
+                                            <MenuItem Header="Outline Selected Volumetrics" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding OutlineSelectedVolumetrics}"/>
+                                            <MenuItem Header="Emitters" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ShowEmitters}"/>
+                                            <MenuItem Header="Location Actors" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ShowLocationActors}"/>
+                                            <MenuItem Header="Sound Positions" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ShowSoundPositions}"/>
+                                            <MenuItem Header="Cinematic Actors" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ShowCinematicActors}"/>
+                                            <MenuItem Header="Decals" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ShowDecalActors}"/>
+                                            <MenuItem Header="Collision" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ShowCollision}"/>
+                                            <MenuItem Header="Hidden Actors" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ShowHidden}"/>
+                                            <MenuItem Header="Selected Light's Reach" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ShowLightReach}" ToolTip="Tint and outline the meshes the selected light is eligible to light"/>
+                                        </MenuItem>
+                                    </Menu>
+                                    <StackPanel Orientation="Horizontal" Margin="8,0,0,0" ToolTip="How fast the camera flies, in units per second, with W A S D Q E. The scroll wheel and left or middle dragging scale with it. Hold Shift to go ten times faster, or Ctrl to move slowly.">
+                                        <TextBlock Text="Camera speed" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <xctk:SingleUpDown Width="80" Value="{Binding CameraSpeed}" Minimum="1" DefaultValue="500" DisplayDefaultValueOnEmptyText="True" Increment="250" FormatString="F0" VerticalAlignment="Center" AutomationProperties.Name="Camera speed"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                            </DockPanel>
+                        </Border>
                         <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-                            <!-- Translate -->
-                            <CheckBox Grid.Row="0" Grid.Column="0" Content="Translate" VerticalAlignment="Center"
-                                      IsChecked="{Binding TranslateSnapEnabled}" Margin="0,2,0,2"/>
-                            <xctk:SingleUpDown Grid.Row="0" Grid.Column="1" Value="{Binding TranslateSnapValue}"
-                                               Minimum="0.001" FormatString="F1" ButtonSpinnerLocation="Left"
-                                               ToolTip="Snap step in world units" Margin="5,2,0,2"/>
-                            <TextBlock Grid.Row="0" Grid.Column="2" Text="units" VerticalAlignment="Center" Margin="4,0,0,0"/>
-                            <!-- Rotation -->
-                            <CheckBox Grid.Row="1" Grid.Column="0" Content="Rotation" VerticalAlignment="Center"
-                                      IsChecked="{Binding RotateSnapEnabled}" Margin="0,2,0,2"/>
-                            <xctk:SingleUpDown Grid.Row="1" Grid.Column="1" Value="{Binding RotateSnapValue}"
-                                               Minimum="0.1" Maximum="180" FormatString="F1" ButtonSpinnerLocation="Left"
-                                               ToolTip="Snap step in degrees" Margin="5,2,0,2"/>
-                            <TextBlock Grid.Row="1" Grid.Column="2" Text="°" VerticalAlignment="Center" Margin="4,0,0,0"/>
-                            <!-- Scale -->
-                            <CheckBox Grid.Row="2" Grid.Column="0" Content="Scale" VerticalAlignment="Center"
-                                      IsChecked="{Binding ScaleSnapEnabled}" Margin="0,2,0,2"/>
-                            <xctk:SingleUpDown Grid.Row="2" Grid.Column="1" Value="{Binding ScaleSnapValue}"
-                                               Minimum="0.01" FormatString="F1" ButtonSpinnerLocation="Left"
-                                               ToolTip="Snap step as percent (10 = 0.1 per step)" Margin="5,2,0,2"/>
-                            <TextBlock Grid.Row="2" Grid.Column="2" Text="%" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                            <scene3D:SceneRenderControl x:Name="SceneViewer"/>
+                            <local:WelcomePanel x:Name="WelcomePanel" Visibility="{Binding HasAnyFileOpen, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Not}"/>
                         </Grid>
-                    </GroupBox>
-                    <StackPanel x:Name="wrapPanel" IsEnabled="{Binding ., Converter={StaticResource NullEnabledConverter}}" DataContext="{Binding SelectedActor}">
-                    <GroupBox Header="Actor Position" Margin="5,0,5,5" BorderThickness="2" Padding="5">
-                        <StackPanel Orientation="Vertical">
-                            <StackPanel Orientation="Horizontal">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="X:  " VerticalAlignment="Center" TextDecorations="{StaticResource XTextDeco}"/>
-                                    <xctk:SingleUpDown Name="xPosUpDown" Value="{Binding XPos}" Increment="{Binding PosIncrement, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" ButtonSpinnerLocation="Left" FormatString="F3"/>
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="3,0,3,0">
-                                    <TextBlock Text="Y:  " VerticalAlignment="Center" TextDecorations="{StaticResource YTextDeco}"/>
-                                    <xctk:SingleUpDown Name="yPosUpDown" Value="{Binding YPos}" Increment="{Binding PosIncrement, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" ButtonSpinnerLocation="Left" FormatString="F3"/>
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="Z:  " VerticalAlignment="Center" TextDecorations="{StaticResource ZTextDeco}"/>
-                                    <xctk:SingleUpDown Name="zPosUpDown" Value="{Binding ZPos}" Increment="{Binding PosIncrement, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" ButtonSpinnerLocation="Left" FormatString="F3"/>
-                                </StackPanel>
-                            </StackPanel>
-                            <StackPanel Margin="0, 5, 0, 0" Orientation="Horizontal">
-                                <TextBlock Text=" Increment:  " VerticalAlignment="Center" />
-                                <xctk:SingleUpDown Value="{Binding PosIncrement, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" Minimum="0" ButtonSpinnerLocation="Left" FormatString="F3"/>
-                            </StackPanel>
-                            <WrapPanel Margin="0,4,0,0">
-                                <TextBlock Text="Nudge" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <Button x:Name="NudgeTranslatePosX" Content="+X" Command="{Binding TransformNudgeCommand, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" CommandParameter="T+X" Padding="4,1" Margin="0,0,2,0" ToolTip="Move +X by Increment"/>
-                                <Button Content="-X" Command="{Binding TransformNudgeCommand, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" CommandParameter="T-X" Padding="4,1" Margin="0,0,4,0" ToolTip="Move -X by Increment"/>
-                                <Button Content="+Y" Command="{Binding TransformNudgeCommand, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" CommandParameter="T+Y" Padding="4,1" Margin="0,0,2,0" ToolTip="Move +Y by Increment"/>
-                                <Button Content="-Y" Command="{Binding TransformNudgeCommand, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" CommandParameter="T-Y" Padding="4,1" Margin="0,0,4,0" ToolTip="Move -Y by Increment"/>
-                                <Button Content="+Z" Command="{Binding TransformNudgeCommand, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" CommandParameter="T+Z" Padding="4,1" Margin="0,0,2,0" ToolTip="Move +Z by Increment"/>
-                                <Button Content="-Z" Command="{Binding TransformNudgeCommand, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" CommandParameter="T-Z" Padding="4,1" ToolTip="Move -Z by Increment"/>
-                            </WrapPanel>
-                            <WrapPanel Margin="0, 5, 0, 0">
-                                <Button Content="Copy Location Coords" Click="CopyLocationCoordinatesButton_Click"/>
-                                <Button Content="Paste Location Coords" Click="PasteLocationCoordinatesButton_Click" Margin="10,0,0,0"/>
-                            </WrapPanel>
+                    </DockPanel>
 
-                        </StackPanel>
-                    </GroupBox>
-                    <GroupBox Header="Actor Rotation" Margin="5,0,5,5" BorderThickness="2">
-                        <StackPanel Orientation="Vertical">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text=" Roll:  " VerticalAlignment="Center" TextDecorations="{StaticResource XTextDeco}" />
-                                <xctk:SingleUpDown Name="rollUpDown" Value="{Binding RollDegrees}" Increment="{Binding RotIncrement, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" ButtonSpinnerLocation="Left"/>
-                                <TextBlock Text=" Pitch:  " VerticalAlignment="Center" TextDecorations="{StaticResource YTextDeco}" />
-                                <xctk:SingleUpDown Name="pitchUpDown" Value="{Binding PitchDegrees}" Increment="{Binding RotIncrement, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" ButtonSpinnerLocation="Left"/>
-                                <TextBlock Text=" Yaw:  " VerticalAlignment="Center" TextDecorations="{StaticResource ZTextDeco}" />
-                                <xctk:SingleUpDown Name="yawUpDown" Value="{Binding YawDegrees}" Increment="{Binding RotIncrement, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" ButtonSpinnerLocation="Left"/>
-                            </StackPanel>
-                            <StackPanel Margin="0, 5, 0, 0" Orientation="Horizontal">
-                                <TextBlock Text=" Increment:  " VerticalAlignment="Center" />
-                                <xctk:IntegerUpDown Value="{Binding RotIncrement, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" Minimum="0" ButtonSpinnerLocation="Left"/>
-                            </StackPanel>
-                            <WrapPanel Margin="0,4,0,0">
-                                <TextBlock Text="Nudge" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <Button x:Name="NudgeRotatePosX" Content="+X" Command="{Binding TransformNudgeCommand, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" CommandParameter="R+X" Padding="4,1" Margin="0,0,2,0" ToolTip="Rotate +X by Increment degrees"/>
-                                <Button Content="-X" Command="{Binding TransformNudgeCommand, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" CommandParameter="R-X" Padding="4,1" Margin="0,0,4,0" ToolTip="Rotate -X by Increment degrees"/>
-                                <Button Content="+Y" Command="{Binding TransformNudgeCommand, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" CommandParameter="R+Y" Padding="4,1" Margin="0,0,2,0" ToolTip="Rotate +Y by Increment degrees"/>
-                                <Button Content="-Y" Command="{Binding TransformNudgeCommand, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" CommandParameter="R-Y" Padding="4,1" Margin="0,0,4,0" ToolTip="Rotate -Y by Increment degrees"/>
-                                <Button Content="+Z" Command="{Binding TransformNudgeCommand, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" CommandParameter="R+Z" Padding="4,1" Margin="0,0,2,0" ToolTip="Rotate +Z by Increment degrees"/>
-                                <Button Content="-Z" Command="{Binding TransformNudgeCommand, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" CommandParameter="R-Z" Padding="4,1" ToolTip="Rotate -Z by Increment degrees"/>
-                            </WrapPanel>
-                            <WrapPanel Margin="0, 5, 0, 0">
-                                <Button Content="Copy Rotation Coords" Click="CopyRotationCoordinatesButton_Click"/>
-                                <Button Content="Paste Rotation Coords" Click="PasteRotationCoordinatesButton_Click" Margin="10,0,0,0"/>
-                            </WrapPanel>
-                        </StackPanel>
-                    </GroupBox>
-                    <GroupBox Header="Actor DrawScale" Margin="5,0,5,5" BorderThickness="2" >
-                        <StackPanel Orientation="Vertical">
-                            <StackPanel Orientation="Horizontal">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text=" Scale:  " VerticalAlignment="Center" />
-                                    <xctk:SingleUpDown Name="scaleUpDown" Value="{Binding DrawScale}"
-                                                                   Increment="{Binding ScaleIncrement, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}"  ButtonSpinnerLocation="Left" FormatString="F3"/>
+                    <DockPanel Grid.Column="4" Background="{StaticResource EditorPanel}" Visibility="{Binding CanEditScene, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Border DockPanel.Dock="Top" Background="{StaticResource EditorChrome}"><Border Style="{StaticResource EditorDockTitle}"><TextBlock Text="Details" FontWeight="SemiBold"/></Border></Border>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel>
+                                <StackPanel Margin="10,10,10,12">
+                                    <Border Background="{StaticResource EditorInput}" BorderBrush="{StaticResource EditorBorder}" BorderThickness="1" Padding="8,6" CornerRadius="2"><TextBlock Text="{Binding SelectedActor.ActorName, TargetNullValue='Select an actor'}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/></Border>
+                                    <TextBlock Text="{Binding SelectedActor.DisplayText}" Foreground="#81B3DD" FontSize="11" Margin="0,7,0,0" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding SelectedActor.ExportLabel}" Foreground="{StaticResource EditorMuted}" FontSize="11" Margin="0,3,0,0"/>
+                                    <TextBlock Text="{Binding SelectedActor.CoverageLabel}" FontWeight="SemiBold" Margin="0,8,0,0"/>
+                                    <TextBlock Text="{Binding SelectedActor.CoverageReason}" TextWrapping="Wrap" Foreground="{StaticResource EditorMuted}" Margin="0,3,0,0"/>
+                                    <TextBlock Text="Read-only package" Foreground="{StaticResource EditorDirty}" Margin="0,6,0,0" Visibility="{Binding SelectedActor.OwningFile.IsReadOnly, Converter={StaticResource BoolToVisibilityConverter}, FallbackValue=Collapsed}"/>
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text=" X:  " VerticalAlignment="Center" TextDecorations="{StaticResource XTextDeco}" />
-                                    <xctk:SingleUpDown Name="xScaleUpDown" Value="{Binding XScale}"
-                                                                   Increment="{Binding ScaleIncrement, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}"  ButtonSpinnerLocation="Left" FormatString="F3"/>
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text=" Y:  " VerticalAlignment="Center" TextDecorations="{StaticResource YTextDeco}" />
-                                    <xctk:SingleUpDown Name="yScaleUpDown" Value="{Binding YScale}"
-                                                                   Increment="{Binding ScaleIncrement, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}"  ButtonSpinnerLocation="Left" FormatString="F3"/>
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text=" Z:  " VerticalAlignment="Center" TextDecorations="{StaticResource ZTextDeco}" />
-                                    <xctk:SingleUpDown Name="zScaleUpDown" Value="{Binding ZScale}"
-                                                                   Increment="{Binding ScaleIncrement, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" ButtonSpinnerLocation="Left" FormatString="F3"/>
-                                </StackPanel>
-                            </StackPanel>
-                            <StackPanel Margin="0, 5, 0, 0" Orientation="Horizontal">
-                                <TextBlock Text=" Increment:  " VerticalAlignment="Center" />
-                                <xctk:SingleUpDown Value="{Binding ScaleIncrement, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" Minimum="0" ButtonSpinnerLocation="Left" FormatString="F3"/>
-                            </StackPanel>
-                            <WrapPanel Margin="0,4,0,0">
-                                <TextBlock Text="Nudge" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <Button x:Name="NudgeScalePosX" Content="+X" Command="{Binding TransformNudgeCommand, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" CommandParameter="S+X" Padding="4,1" Margin="0,0,2,0" ToolTip="Scale +X by Increment"/>
-                                <Button Content="-X" Command="{Binding TransformNudgeCommand, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" CommandParameter="S-X" Padding="4,1" Margin="0,0,4,0" ToolTip="Scale -X by Increment"/>
-                                <Button Content="+Y" Command="{Binding TransformNudgeCommand, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" CommandParameter="S+Y" Padding="4,1" Margin="0,0,2,0" ToolTip="Scale +Y by Increment"/>
-                                <Button Content="-Y" Command="{Binding TransformNudgeCommand, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" CommandParameter="S-Y" Padding="4,1" Margin="0,0,4,0" ToolTip="Scale -Y by Increment"/>
-                                <Button Content="+Z" Command="{Binding TransformNudgeCommand, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" CommandParameter="S+Z" Padding="4,1" Margin="0,0,2,0" ToolTip="Scale +Z by Increment"/>
-                                <Button Content="-Z" Command="{Binding TransformNudgeCommand, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" CommandParameter="S-Z" Padding="4,1" Margin="0,0,4,0" ToolTip="Scale -Z by Increment"/>
-                                <Button Content="+U" Command="{Binding TransformNudgeCommand, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" CommandParameter="U+" Padding="4,1" Margin="0,0,2,0" ToolTip="Uniform scale + by Increment"/>
-                                <Button Content="-U" Command="{Binding TransformNudgeCommand, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}" CommandParameter="U-" Padding="4,1" ToolTip="Uniform scale - by Increment"/>
-                            </WrapPanel>
-                        </StackPanel>
-                    </GroupBox>
-                    <GroupBox Header="Light" Margin="5,0,5,5" BorderThickness="2"
-                              Visibility="{Binding SupportsLightProperties, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <StackPanel Orientation="Vertical">
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                <TextBlock Text=" Brightness:  " VerticalAlignment="Center" />
-                                <xctk:SingleUpDown Value="{Binding LightBrightness}" Minimum="0" ButtonSpinnerLocation="Left" FormatString="F3" Width="90"/>
-                                <TextBlock Text=" Radius:  " VerticalAlignment="Center" Margin="8,0,0,0" />
-                                <xctk:SingleUpDown Value="{Binding LightRadius}" Minimum="0" ButtonSpinnerLocation="Left" FormatString="F1" Width="90"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                <TextBlock Text=" Source Radius:  " VerticalAlignment="Center" />
-                                <xctk:SingleUpDown Value="{Binding LightSourceRadius}" Minimum="0" ButtonSpinnerLocation="Left" FormatString="F1" Width="90"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                <TextBlock Text=" Colour:  " VerticalAlignment="Center" />
-                                <xctk:ColorPicker SelectedColor="{Binding LightColor}" Width="160" Height="24"
-                                                  DisplayColorAndName="True"/>
-                            </StackPanel>
-                            <TextBlock Text=" Lighting Channels:" Margin="0,2,0,2"/>
-                            <StackPanel Orientation="Horizontal">
-                                <CheckBox Content="Static" IsChecked="{Binding LightChannelStatic}" Margin="0,0,8,0"/>
-                                <CheckBox Content="Dynamic" IsChecked="{Binding LightChannelDynamic}" Margin="0,0,8,0"/>
-                                <CheckBox Content="CompositeDynamic" IsChecked="{Binding LightChannelCompositeDynamic}"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </GroupBox>
-                    <GroupBox Header="BioStage Overlay" Margin="5,0,5,5" BorderThickness="2"
+                                <TextBlock Text="{Binding ActiveTransformGroupSummary}" TextWrapping="Wrap" Margin="10,0,10,8" Foreground="{StaticResource EditorMuted}"/>
+                                <local:TransformPanel x:Name="ActorTransformPanel"/>
+                    <Expander Header="BioStage Overlay" Margin="10,0,10,10" IsExpanded="True"
                               Visibility="{Binding IsBioStageActorSelected, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}, Converter={StaticResource BoolToVisibilityConverter}}"
                               DataContext="{Binding RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}">
                         <StackPanel Orientation="Vertical">
@@ -632,7 +416,7 @@
                                 <TextBlock Text="Warning: Marker edits apply to the shared stage parent asset (all instances)."
                                            TextWrapping="Wrap"
                                            FontSize="11"
-                                           Foreground="#FF5C4700"/>
+                                           Foreground="{StaticResource EditorDirty}"/>
                             </Border>
 
                             <Expander Header="Markers" IsExpanded="{Binding IsBioStageMarkersExpanded}" Margin="0,6,0,0"
@@ -644,11 +428,11 @@
                                              MinHeight="70"
                                              MaxHeight="140"/>
 
-                                    <StackPanel Margin="0,6,0,0"
+                                    <StackPanel Margin="0,6,0,0" IsEnabled="{Binding SelectedActor.IsReadOnly, Converter={StaticResource BoolEnabledConverter}, ConverterParameter=Not}"
                                                 Visibility="{Binding HasSelectedBioStageMarker, Converter={StaticResource BoolToVisibilityConverter}}">
                                         <TextBlock Text="Selected Marker Transform" FontWeight="SemiBold" Margin="0,0,0,3"/>
 
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                                        <StackPanel Orientation="Vertical" Margin="0,0,0,2">
                                             <TextBlock Text="X:" Width="20" VerticalAlignment="Center"/>
                                             <xctk:SingleUpDown Value="{Binding SelectedBioStageMarker.XPos, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                                Increment="{Binding PosIncrement, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}"
@@ -663,7 +447,7 @@
                                                                ButtonSpinnerLocation="Left" FormatString="F3" Width="95"/>
                                         </StackPanel>
 
-                                        <StackPanel Orientation="Horizontal">
+                                        <StackPanel Orientation="Vertical">
                                             <TextBlock Text="Pitch:" Width="38" VerticalAlignment="Center"/>
                                             <xctk:SingleUpDown Value="{Binding SelectedBioStageMarker.PitchDegrees, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                                Increment="{Binding RotIncrement, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}"
@@ -681,54 +465,18 @@
                                 </StackPanel>
                             </Expander>
                         </StackPanel>
-                    </GroupBox>
-                    </StackPanel>
-                    </StackPanel>
-                    </ScrollViewer>
-                </DockPanel>
-
-                <Border x:Name="WelcomePanel" Grid.Column="0" Grid.ColumnSpan="5" Visibility="{Binding HasAnyFileOpen, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter='Not'}"
-                        Background="{StaticResource EditorPanel}" Padding="24">
-                  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                  <StackPanel MaxWidth="720" HorizontalAlignment="Center">
-                    <TextBlock Margin="0,0,0,12" Text="Welcome to Level Editor" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                    <TextBlock Margin="0,0,0,16" TextWrapping="Wrap" Foreground="{StaticResource EditorMuted}">
-                This is a work in progress, and only displays some of the actors in a level.
-                If you have issues with Level Editor, please report them to one of the following places:
-                <LineBreak/>
-            - <Hyperlink NavigateUri="{Binding Path=(misc:AppLinks.ME3TweaksDiscordInviteURL), Mode=OneTime}" Foreground="#81B3DD" misc:HyperlinkExtensions.IsExternal="True">
-                <Run Text="The ME3Tweaks Discord (#Legendary_Explorer channel)"/>
-            </Hyperlink>                                <LineBreak/>
-                 - The issues list on GitHub at
-                <Hyperlink NavigateUri="{Binding Path=(misc:AppLinks.BugReportURL), Mode=OneTime}" Foreground="#81B3DD" misc:HyperlinkExtensions.IsExternal="True">
-                    <Run Text="{Binding Path=(misc:AppLinks.BugReportURL), Mode=OneTime}"/>
-                </Hyperlink>
-                    </TextBlock>
-                    <TextBlock Text="Recent level sets" FontSize="16" FontWeight="SemiBold" Margin="0,8,0,10"
-                               Visibility="{Binding RecentSets.Count, Converter={StaticResource NullVisibilityConverter}}"/>
-                    <ItemsControl ItemsSource="{Binding RecentSets}" HorizontalAlignment="Stretch">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel Orientation="Horizontal"/>
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Width="320" Margin="0,0,8,8" Padding="8" ToolTip="{Binding TooltipText}"
-                                        Command="{Binding DataContext.OpenRecentSetCommand, RelativeSource={RelativeSource AncestorType={x:Type local:LevelEditor}}}"
-                                        CommandParameter="{Binding}">
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                        <Image Margin="0,0,5,0" RenderOptions.BitmapScalingMode="HighQuality"
-                                               Source="{Binding Game, Converter={StaticResource GameToImageIconConverter}}" Height="16" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" MaxWidth="270"/>
-                                    </StackPanel>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                  </StackPanel>
-                  </ScrollViewer>
-                </Border>
+                    </Expander>
+                                <local:MeshPanel/>
+                                <local:DecalPanel/>
+                                <local:SplinePanel/>
+                                <local:LightPanel/>
+                                <local:ActorLightingPanel/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Grid>
+                <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" ResizeDirection="Rows" Visibility="{Binding CanEditScene, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                <local:ChangesPanel Grid.Row="2" Visibility="{Binding CanEditScene, Converter={StaticResource BoolToVisibilityConverter}}"/>
             </Grid>
         </DockPanel>
     </xctk:BusyIndicator>

@@ -8,12 +8,12 @@ namespace LegendaryExplorer.Tests.Tools.LevelEditor;
 public class ActorPreviewRenderPipelineTests
 {
     [TestMethod]
-    public void PreviewPasses_CompleteLightingBeforeBeginningTranslucency()
+    public void PreviewPasses_CompleteLightingBeforeDecalsAndTranslucency()
     {
         var calls = new List<string>();
         ActorPreviewRenderPipeline.Execute(false, pass => calls.Add(pass.ToString()),
-            () => calls.Add("BeginTranslucent"), () => calls.Add("EndLighting"));
-        CollectionAssert.AreEqual(new[] { "Base", "Hair", "Lighting", "EndLighting", "BeginTranslucent", "Translucent" }, calls);
+            () => calls.Add("EndLighting"));
+        CollectionAssert.AreEqual(new[] { "Base", "Hair", "Lighting", "EndLighting", "Decals", "Translucent" }, calls);
     }
 
     [TestMethod]
@@ -21,7 +21,7 @@ public class ActorPreviewRenderPipelineTests
     {
         var calls = new List<string>();
         ActorPreviewRenderPipeline.Execute(true, pass => calls.Add(pass.ToString()),
-            () => calls.Add("BeginTranslucent"), () => calls.Add("EndLighting"));
-        CollectionAssert.AreEqual(new[] { "Base", "Hair", "Lighting", "EndLighting", "BeginTranslucent", "Translucent", "Collision" }, calls);
+            () => calls.Add("EndLighting"));
+        CollectionAssert.AreEqual(new[] { "Base", "Hair", "Lighting", "EndLighting", "Decals", "Translucent", "Collision" }, calls);
     }
 }

@@ -1,4 +1,4 @@
-using LegendaryExplorer.Tools.LevelEditor;
+﻿using LegendaryExplorer.Tools.LevelEditor;
 using LegendaryExplorerCore;
 using LegendaryExplorerCore.Packages;
 using LegendaryExplorerCore.SharpDX;
@@ -107,32 +107,35 @@ public class GroupTransformEditTests
     }
 
     [TestMethod]
-    public void UndoHistory_RebindsReplacementAndPrunesUnloadedMembers()
+    public void UndoHistory_ReplacedGroupMemberDropsBatchAndDependentOlderSteps()
     {
         using var package = MEPackageHandler.CreateMemoryEmptyPackage("GroupTests.pcc", MEGame.LE3);
-        using var lead = CreateActor(package, "Lead");
-        using var member = CreateActor(package, "Member");
-        var before = lead.SnapshotTransform();
-        lead.Location = new Vector3(5, 0, 0);
+        var context = new ActorContext(true);
+        using var lead = CreateActor(package, "Lead", context: context);
+        using var member = CreateActor(package, "Member", context: context);
+        using var independent = CreateActor(package, "Independent", context: context);
         var history = new UndoHistory();
+        PushMove(history, lead, 3);
+        var before = lead.SnapshotTransform();
+        lead.Location += new Vector3(5, 0, 0);
         history.Push(GroupTransformEdit.Apply(lead, [lead, member], _ => true, before, lead.SnapshotTransform(), "Group move"));
-        using var replacement = new TestActor(new ActorContext(true), lead.Export);
-        replacement.Location = lead.Location;
+        PushMove(history, independent, 12);
+        using var replacement = new TestActor(context, lead.Export) { Location = lead.Location };
+        Assert.AreEqual(lead.Id, replacement.Id, "A rebuilt view keeps the registry's logical actor identity.");
+        lead.Dispose();
+        history.RemoveOrphaned();
 
-        history.RebindActors([replacement]);
         history.Undo();
-        Assert.AreEqual(Vector3.Zero, replacement.Location);
-        Assert.AreEqual(new Vector3(5, 0, 0), lead.Location);
+        Assert.AreEqual(Vector3.Zero, independent.Location);
+        Assert.IsFalse(history.CanUndo, "The orphaned group and the older step it shared its lead with must both be dropped.");
+        Assert.AreEqual(new Vector3(8, 0, 0), replacement.Location, "Undo must not edit a replacement view with stale snapshots.");
         Assert.AreEqual(new Vector3(5, 0, 0), member.Location);
         history.Redo();
-        Assert.AreEqual(new Vector3(5, 0, 0), replacement.Location);
-        history.RebindActors([]);
-        Assert.IsFalse(history.CanUndo);
+        Assert.AreEqual(new Vector3(12, 0, 0), independent.Location);
         Assert.IsFalse(history.CanRedo);
     }
-
     [TestMethod]
-    public void CollectionGroup_CommitReconstructionAndUndoPreserveComponentTransform()
+    public void CollectionGroup_CommitReconstructionMatchesWhileUndoUsesOriginalView()
     {
         using var package = MEPackageHandler.CreateMemoryEmptyPackage("CollectionGroup.pcc", MEGame.LE3);
         var context = new ActorContext(true);
@@ -170,12 +173,16 @@ public class GroupTransformEditTests
         using var replacement = new StaticMeshComponentActorProxy(context, componentExport, reconstructed, 0);
         Assert.AreEqual(memberAfter, replacement.SnapshotTransform());
         Assert.AreEqual(memberAfter.Location, replacement.Components[0].LocalToWorld.Translation);
-        history.RebindActors([lead, replacement]);
         history.Undo();
-        Assert.AreEqual(memberBefore, replacement.SnapshotTransform());
-        Assert.AreEqual(memberBefore.Location, replacement.Components[0].LocalToWorld.Translation);
+        Assert.AreEqual(memberBefore, member.SnapshotTransform());
+        Assert.AreEqual(memberBefore.Location, member.Components[0].LocalToWorld.Translation);
+        Assert.AreEqual(memberAfter, replacement.SnapshotTransform(), "A committed reconstruction isn't the original view's undo target.");
         history.Redo();
-        Assert.AreEqual(memberAfter, replacement.SnapshotTransform());
+        Assert.AreEqual(memberAfter, member.SnapshotTransform());
+        member.Dispose();
+        history.RemoveOrphaned();
+        Assert.IsFalse(history.CanUndo);
+        Assert.IsFalse(history.CanRedo);
     }
 
     [TestMethod]
@@ -261,7 +268,7 @@ public class GroupTransformEditTests
     }
 
     [TestMethod]
-    public void UndoHistory_RebindingPrunesMiddleUndoActionWithoutChangingOrder()
+    public void UndoHistory_OrphanPruningKeepsIndependentUndoActionsInOrder()
     {
         using var package = MEPackageHandler.CreateMemoryEmptyPackage("HistoryOrder.pcc", MEGame.LE3);
         using var actor = CreateActor(package, "Retained");
@@ -270,27 +277,25 @@ public class GroupTransformEditTests
         PushMove(history, actor, 10);
         PushMove(history, unloaded, 50);
         PushMove(history, actor, 20);
-        using var replacement = new TestActor(new ActorContext(true), actor.Export) { Location = actor.Location };
-
-        history.RebindActors([replacement]);
+        unloaded.Dispose();
+        history.RemoveOrphaned();
 
         history.Undo();
-        Assert.AreEqual(new Vector3(10, 0, 0), replacement.Location);
+        Assert.AreEqual(new Vector3(10, 0, 0), actor.Location);
         Assert.IsTrue(history.CanUndo);
         history.Undo();
-        Assert.AreEqual(Vector3.Zero, replacement.Location);
+        Assert.AreEqual(Vector3.Zero, actor.Location);
         Assert.IsFalse(history.CanUndo);
         history.Redo();
-        Assert.AreEqual(new Vector3(10, 0, 0), replacement.Location);
+        Assert.AreEqual(new Vector3(10, 0, 0), actor.Location);
         history.Redo();
-        Assert.AreEqual(new Vector3(20, 0, 0), replacement.Location);
-        Assert.IsFalse(history.CanRedo);
         Assert.AreEqual(new Vector3(20, 0, 0), actor.Location);
+        Assert.IsFalse(history.CanRedo);
         Assert.AreEqual(new Vector3(50, 0, 0), unloaded.Location);
     }
 
     [TestMethod]
-    public void UndoHistory_RebindingPrunesMiddleRedoActionWithoutChangingOrder()
+    public void UndoHistory_OrphanPruningKeepsIndependentRedoActionsInOrder()
     {
         using var package = MEPackageHandler.CreateMemoryEmptyPackage("HistoryOrder.pcc", MEGame.LE3);
         using var actor = CreateActor(package, "Retained");
@@ -301,21 +306,19 @@ public class GroupTransformEditTests
         PushMove(history, unloaded, 50);
         PushMove(history, actor, 30);
         history.UndoMultiple(3);
-        using var replacement = new TestActor(new ActorContext(true), actor.Export) { Location = actor.Location };
-
-        history.RebindActors([replacement]);
+        unloaded.Dispose();
+        history.RemoveOrphaned();
 
         Assert.IsTrue(history.CanUndo);
         history.Redo();
-        Assert.AreEqual(new Vector3(20, 0, 0), replacement.Location);
+        Assert.AreEqual(new Vector3(20, 0, 0), actor.Location);
         Assert.IsTrue(history.CanRedo);
         history.Redo();
-        Assert.AreEqual(new Vector3(30, 0, 0), replacement.Location);
+        Assert.AreEqual(new Vector3(30, 0, 0), actor.Location);
         Assert.IsFalse(history.CanRedo);
         history.UndoMultiple(3);
-        Assert.AreEqual(Vector3.Zero, replacement.Location);
+        Assert.AreEqual(Vector3.Zero, actor.Location);
         Assert.IsFalse(history.CanUndo);
-        Assert.AreEqual(new Vector3(10, 0, 0), actor.Location);
         Assert.AreEqual(Vector3.Zero, unloaded.Location);
     }
 
@@ -326,20 +329,20 @@ public class GroupTransformEditTests
         history.Push(new TransformAction(actor, before, actor.SnapshotTransform(), "Move"));
     }
 
-    private static TestActor CreateActor(IMEPackage package, string name, bool editable = true)
+    private static TestActor CreateActor(IMEPackage package, string name, bool editable = true, ActorContext context = null)
     {
         var classImport = new ImportEntry(package) { ObjectName = "Actor", ClassName = "Class", PackageFile = "Engine" };
         package.AddImport(classImport);
         var export = new ExportEntry(package, 0, name, prePropBinary: new byte[4], properties: []) { Class = classImport };
         package.AddExport(export);
-        return new TestActor(new ActorContext(editable), export);
+        return new TestActor(context ?? new ActorContext(editable), export);
     }
 
     private sealed class TestActor(ActorContext context, ExportEntry export) : ActorProxy(context, export);
 
     private sealed class ActorContext(bool editable) : IActorEditorContext
     {
-        public LevelEditorRenderContext RenderContext => null;
+        public LevelEditorRenderContext RenderContext { get; } = new();
         public bool IsApplyingUndoRedo => editable;
     }
 }

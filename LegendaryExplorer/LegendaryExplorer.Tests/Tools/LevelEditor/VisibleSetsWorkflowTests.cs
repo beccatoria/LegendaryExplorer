@@ -1,6 +1,9 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Linq;
+using System.Numerics;
+using System.Windows.Controls;
 using System.Threading;
 using System.Threading.Tasks;
 using LegendaryExplorer.Dialogs;
@@ -8,6 +11,7 @@ using LegendaryExplorer.Tools.LevelEditor;
 using LegendaryExplorerCore;
 using LegendaryExplorerCore.Packages;
 using LegendaryExplorerCore.Unreal;
+using LegendaryExplorerCore.Unreal.BinaryConverters;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json;
 using EditorWindow = LegendaryExplorer.Tools.LevelEditor.LevelEditor;
@@ -31,13 +35,20 @@ public class VisibleSetsWorkflowTests
                 var application = System.Windows.Application.Current ?? new System.Windows.Application();
                 application.Resources = (System.Windows.ResourceDictionary)System.Windows.Application.LoadComponent(
                     new Uri("/LegendaryExplorer;component/AppResources.xaml", UriKind.Relative));
-                var editor = new EditorWindow(); // Never shown or closed: no GPU or preference writes.
+                var editor = new EditorWindow(false, persistRecentSets: false); // Never shown: no GPU or preference writes.
                 using var cargo = MEPackageHandler.CreateMemoryEmptyPackage("Cargo.pcc", MEGame.LE2);
                 using var freighter = MEPackageHandler.CreateMemoryEmptyPackage("Freighter.pcc", MEGame.LE2);
                 var first = CreateActor(cargo, "Mesh", "StaticMeshActor");
                 var second = CreateActor(freighter, "Mesh", "StaticMeshActor");
                 editor.AddActor(first);
                 editor.AddActor(second);
+                var outliner = (ListBox)editor.FindName("MeshExportsList");
+                outliner.SelectedItems.Add(first);
+                outliner.SelectedItems.Add(second);
+                editor.GroupActorsByCategory = false;
+                CollectionAssert.AreEquivalent(new[] { first, second }, outliner.SelectedItems.Cast<ActorProxy>().ToList());
+                editor.GroupActorsByCategory = true;
+                CollectionAssert.AreEquivalent(new[] { first, second }, outliner.SelectedItems.Cast<ActorProxy>().ToList());
                 var state = editor.RenderContext.Visibility;
 
                 // This is the saved failure: the class exists in both files, but only Cargo is included.
@@ -137,6 +148,71 @@ public class VisibleSetsWorkflowTests
         if (failure is not null) throw new AssertFailedException($"Visible Sets workflow failed: {failure}", failure);
     }
 
+    [TestMethod]
+    public async Task DraftLights_CommitKeepsVisibilitySelectionsAndGroupUndo()
+    {
+        using var package = MEPackageHandler.CreateMemoryEmptyPackage("DraftVisibility.pcc", MEGame.LE2);
+        await LevelEditorTestHost.RunAsync(editor =>
+        {
+            var levelExport = LevelLightPreviewTests.Fixture.CreateExport(package, null, "PersistentLevel", "Level", []);
+            levelExport.WriteBinary(Level.Create(package.Game));
+            var template = LevelLightPreviewTests.Fixture.CreateExport(package, null, "LightTemplate", "PointLightComponent",
+                [new FloatProperty(2, "Brightness"), new FloatProperty(100, "Radius")]);
+            template.WriteBinary(LightComponent.Create());
+            var lightClass = new ImportEntry(package) { ObjectName = "PointLight", ClassName = "Class", PackageFile = "Engine" };
+            package.AddImport(lightClass);
+            var file = new OpenLevelFile(editor, package, levelExport);
+            editor.OpenFiles.Add(file);
+            LightActorProxy Draft(string name, Vector3 location)
+            {
+                var record = editor.RenderContext.Registry.CreateDraft(package, lightClass, name, false, false);
+                var properties = new PropertyCollection { CommonStructs.Vector3Prop(location, "Location") };
+                var actor = (LightActorProxy)Activator.CreateInstance(typeof(LightActorProxy), BindingFlags.Instance | BindingFlags.NonPublic,
+                    null, [editor, record, properties, template], null);
+                actor.OwningFile = file;
+                editor.AddActor(actor);
+                return actor;
+            }
+            var first = Draft("PointLight_0", new Vector3(10, 0, 0));
+            var second = Draft("PointLight_1", new Vector3(20, 0, 0));
+            string firstDraftKey = first.VisibilityKey, secondDraftKey = second.VisibilityKey;
+            var visibility = editor.RenderContext.Visibility;
+            visibility.SetActorVisibility(firstDraftKey, false);
+            visibility.SetActorVisibility(secondDraftKey, true);
+            var outliner = (ListBox)editor.FindName("MeshExportsList");
+            outliner.SelectedItems.Add(first);
+            outliner.SelectedItems.Add(second);
+            editor.SelectedActor = second;
+            Invoke(editor, "CreateActorGroupFromSelection");
+            Assert.IsTrue(editor.HasActiveTransformGroup);
+            Assert.IsTrue((bool)Invoke(editor, "CommitChangesForFiles", (object)new[] { file }));
+
+            Assert.IsFalse(first.IsDraft);
+            Assert.IsFalse(second.IsDraft);
+            Assert.AreNotEqual(firstDraftKey, first.VisibilityKey);
+            Assert.AreNotEqual(secondDraftKey, second.VisibilityKey);
+            Assert.IsFalse(visibility.VisibleActorKeys.Contains(firstDraftKey));
+            Assert.IsFalse(visibility.ActorVisibilityOverrides.ContainsKey(firstDraftKey));
+            Assert.IsFalse(visibility.ActorVisibilityOverrides[first.VisibilityKey]);
+            Assert.IsFalse(visibility.VisibleActorKeys.Contains(first.VisibilityKey));
+            Assert.IsTrue(visibility.VisibleActorKeys.Contains(second.VisibilityKey));
+            CollectionAssert.AreEquivalent(new[] { first, second }, outliner.SelectedItems.Cast<ActorProxy>().ToList());
+            Assert.AreSame(second, editor.SelectedActor);
+            CollectionAssert.AreEquivalent(new[] { first, second }, editor.ActiveTransformGroup.Members.ToList());
+            Assert.IsFalse(editor.UndoHistory.CanUndo, "Upstream commit clears the preceding undo history.");
+            var firstBefore = first.SnapshotTransform();
+            var secondBefore = second.SnapshotTransform();
+            editor.TransformNudgeCommand.Execute("T+X");
+            Assert.AreNotEqual(firstBefore.Location, first.Location);
+            Assert.AreNotEqual(secondBefore.Location, second.Location);
+            editor.Undo();
+            Assert.AreEqual(firstBefore, first.SnapshotTransform());
+            Assert.AreEqual(secondBefore, second.SnapshotTransform());
+            Assert.IsFalse(editor.UndoHistory.CanUndo, "The whole group nudge is one undo step.");
+            Assert.HasCount(2, levelExport.GetBinaryData<Level>().Actors);
+            return Task.CompletedTask;
+        }).WaitAsync(TimeSpan.FromSeconds(20));
+    }
     private static object Invoke(object target, string name, params object[] arguments)
         => target.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(target, arguments);
 
