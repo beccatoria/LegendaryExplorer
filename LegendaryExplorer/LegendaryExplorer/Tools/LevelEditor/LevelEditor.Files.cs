@@ -1,4 +1,4 @@
-using LegendaryExplorer.Dialogs;
+﻿using LegendaryExplorer.Dialogs;
 using LegendaryExplorer.Lightmaps.Lightmass;
 using LegendaryExplorer.Misc;
 using LegendaryExplorer.SharedUI;
@@ -165,7 +165,7 @@ public partial class LevelEditor
 
             if (isFirstFile)
             {
-                CenterView();
+                PlaceStartingCamera(levelExport);
             }
 
             if (ignoredClasses.Count > 0)
@@ -349,6 +349,7 @@ public partial class LevelEditor
 
     private void CloseFileCore(OpenLevelFile file)
     {
+        if (OpenFiles.Count == 1) PersistCurrentRecentViewState();
         CancelViewportDrag();
         if (SelectedBioStageMarker?.Owner?.OwningFile == file) SelectedBioStageMarker = null;
         if (SelectedActor is not null && file.Actors.Contains(SelectedActor))
@@ -445,7 +446,7 @@ public partial class LevelEditor
             List<(string filename, string path)> candidates = [];
             var regex = new Regex($"^Bio[PDA]_{realLevelIdent}", RegexOptions.IgnoreCase | RegexOptions.Compiled);
             var openFilePaths = OpenFiles.Select(f => Path.GetFileName(f.FilePath)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            foreach ((string filename, string path) in MELoadedFiles.GetFilesLoadedInGame(game))
+            foreach ((string filename, string path) in RelatedLevelFiles.All(Path.GetDirectoryName(firstFile.FilePath), game))
             {
                 if (regex.IsMatch(filename) && !filename.Contains("_LOC_", StringComparison.OrdinalIgnoreCase) && !openFilePaths.Contains(filename))
                 {

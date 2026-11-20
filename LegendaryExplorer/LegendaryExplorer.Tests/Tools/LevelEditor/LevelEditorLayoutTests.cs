@@ -27,7 +27,7 @@ public class LevelEditorLayoutTests
                 var application = System.Windows.Application.Current ?? new System.Windows.Application();
                 application.Resources = (System.Windows.ResourceDictionary)System.Windows.Application.LoadComponent(
                     new Uri("/LegendaryExplorer;component/AppResources.xaml", UriKind.Relative));
-                var editor = new LegendaryExplorer.Tools.LevelEditor.LevelEditor();
+                var editor = new LegendaryExplorer.Tools.LevelEditor.LevelEditor(false, persistRecentSets: false);
                 foreach (string name in new[] { "SceneViewer", "MeshExportsList", "ActorFilter_TextBox", "Goto_TextBox",
                     "DisplayFilters_Menu", "ActorTransformPanel", "WelcomePanel", "Recents_MenuItem", "UndoMenuItem", "RedoMenuItem" })
                 {
@@ -80,7 +80,13 @@ public class LevelEditorLayoutTests
                 var transformPanel = (TransformPanel)editor.FindName("ActorTransformPanel");
                 var numericInput = (SingleUpDown)transformPanel.FindName("xPosUpDown");
                 Assert.AreEqual(Color.FromRgb(0x1D, 0x1D, 0x1D), ((SolidColorBrush)numericInput.Background).Color);
-                Assert.IsFalse(numericInput.ShowButtonSpinner);
+                Assert.IsTrue(numericInput.ShowButtonSpinner);
+                numericInput.ApplyTemplate();
+                var spinner = (ButtonSpinner)numericInput.Template.FindName("PART_Spinner", numericInput);
+                Assert.IsNotNull(spinner);
+                spinner.ApplyTemplate();
+                Assert.IsNotNull(spinner.Template.FindName("PART_IncreaseButton", spinner));
+                Assert.IsNotNull(spinner.Template.FindName("PART_DecreaseButton", spinner));
                 Assert.AreEqual(SelectionMode.Extended, ((ListBox)editor.FindName("MeshExportsList")).SelectionMode);
                 Assert.IsNotNull(editor.GroupSelectedActorsCommand);
                 Assert.IsNotNull(editor.TransformNudgeCommand);
@@ -100,6 +106,7 @@ public class LevelEditorLayoutTests
                 Assert.IsNotNull(editor.FindName("NeutralLightingMenuItem"));
                 Assert.IsNotNull(editor.FindName("PreviewLightingMenuItem"));
                 Assert.IsNotNull(editor.FindName("UnlitMenuItem"));
+                Assert.IsNotNull(editor.GetType().GetProperty(nameof(editor.ShowSelectionOutline)));
                 Assert.IsTrue(editor.ShowVolumes);
                 Assert.IsTrue(editor.ShowDecalActors);
                 Assert.IsNotNull(editor.OpenVisibleSetsManagerCommand);
