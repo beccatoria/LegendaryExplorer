@@ -16,6 +16,14 @@ public class AssetDatabaseCompatibilityTests
 {
     private static string LegacyFixturePath => Path.Combine(AppContext.BaseDirectory, "TestData", "AssetDatabase", "AssetDB-v9.bin");
 
+    private static byte[] ReadEntry(ZipArchiveEntry entry)
+    {
+        using var source = entry.Open();
+        using var output = new MemoryStream();
+        source.CopyTo(output);
+        return output.ToArray();
+    }
+
     [TestMethod]
     public void ReadsVersionNineGeneratedByThePreviousFork()
     {
@@ -32,109 +40,82 @@ public class AssetDatabaseCompatibilityTests
     }
 
     [TestMethod]
-    public void WritingVersionNinePreservesThePreviousBinaryLayout()
+    public async Task SavingWritesOnlyForkElevenAndUpstreamTenWithTheirCorrectSchemas()
     {
-        var database = new AssetDB { Game = MEGame.LE2, GenerationDate = "legacy fixture", DatabaseVersion = "11.0" };
-        var material = new MaterialRecord("Material", "Package", true, [new MatSetting("bUsedWithDecals", "BoolProperty", "True")])
+        var options = new System.Text.Json.JsonSerializerOptions
         {
-            InstancedFullPath = "Package.Material",
-            ClassName = "Material",
-            ParentPath = "Package.Parent"
+            Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
         };
-        material.Usages.Add(new MatUsage(3, 42, true));
-        database.Materials.Add(material);
-        var mesh = new MeshRecord("Mesh", true, true, 13) { InstancedFullPath = "Package.Mesh" };
-        mesh.Usages.Add(new MeshUsage(4, 43, true));
-        database.Meshes.Add(mesh);
-        var particle = new ParticleSysRecord("Particle", "Package", true, true, 7, ParticleSysRecord.VFXClass.ParticleSystem)
+        string fixtureDirectory = Path.Combine(AppContext.BaseDirectory, "TestData", "AssetDatabase");
+        var source = System.Text.Json.JsonSerializer.Deserialize<AssetDB>(
+            File.ReadAllText(Path.Combine(fixtureDirectory, "AssetDB-upstream-v10.json")), options);
+        source.DatabaseVersion = AssetDatabaseWindow.dbCurrentBuild;
+        source.Meshes.Add(new MeshRecord("BlockingVolume", false, true, MeshRecord.BlockingVolumeBoneCountSentinel)
         {
-            InstancedFullPath = "Package.Particle"
-        };
-        particle.Usages.Add(new ParticleSysUsage(5, 44, true, true));
-        database.Particles.Add(particle);
-        database.RemoteEvents.Add(new RemoteEventRecord("RemoteEvent"));
-        using var stream = new MemoryStream();
-
-        BinaryConverter.Serialize(AssetDBLegacyV9.FromAssetDB(database), stream);
-
-        CollectionAssert.AreEqual(File.ReadAllBytes(LegacyFixturePath), stream.ToArray());
-    }
-
-    [TestMethod]
-    public async Task CurrentContainerRoundtripRetainsAssetPickerMetadataAndForkCatalogRecords()
-    {
-        var source = new AssetDB { Game = MEGame.LE2, GenerationDate = "combined schema", DatabaseVersion = AssetDatabaseWindow.dbCurrentBuild };
-        source.ContentDir.Add("DLC_MOD_Test");
-        source.FileList.Add(new FileNameDirKeyPair("BioD_Test.pcc", 0));
-        var material = new MaterialRecord("FogInstance", "Effects", true, [new MatSetting("bUsedWithDecals", "BoolProperty", "True")])
+            Usages = [new MeshUsage(0, 57, true)]
+        });
+        source.Meshes.Add(new MeshRecord("TriggerVolume", false, false, MeshRecord.TriggerVolumeBoneCountSentinel)
         {
-            InstancedFullPath = "Effects.FogInstance",
-            ClassName = "MaterialInstanceConstant",
-            ParentPath = "Effects.FogParent"
-        };
-        material.Usages.Add(new MatUsage(0, 42, true));
-        source.Materials.Add(material);
-        var mesh = new MeshRecord("FogCard", false, true, 0) { InstancedFullPath = "VolumetricMeshes.FogCard" };
-        mesh.Usages.Add(new MeshUsage(0, 43, true));
-        source.Meshes.Add(mesh);
-        var volume = new MeshRecord("BlockingVolume", false, true, MeshRecord.BlockingVolumeBoneCountSentinel);
-        volume.Usages.Add(new MeshUsage(0, 44, true));
-        source.Meshes.Add(volume);
-        var particle = new ParticleSysRecord("FogParticle", "Effects", false, true, 7, ParticleSysRecord.VFXClass.ParticleSystem)
+            Usages = [new MeshUsage(0, 58, false)]
+        });
+        source.RemoteEvents.Add(new RemoteEventRecord("StartFog")
         {
-            InstancedFullPath = "Effects.FogParticle"
-        };
-        particle.Usages.Add(new ParticleSysUsage(0, 45, false, true));
-        source.Particles.Add(particle);
-        var remoteEvent = new RemoteEventRecord("StartFog");
-        remoteEvent.Usages.Add(new RemoteEventUsage(0, 46, true, RemoteEventUsageType.SeqAct));
-        remoteEvent.Usages.Add(new RemoteEventUsage(0, 47, true, RemoteEventUsageType.SeqEvt));
-        source.RemoteEvents.Add(remoteEvent);
+            Usages = [new RemoteEventUsage(0, 60, true, RemoteEventUsageType.SeqAct), new RemoteEventUsage(0, 61, false, RemoteEventUsageType.SeqEvt)]
+        });
+        source.Lines.Single().Occurrences.AddRange([
+            new ConvoLineOccurrence("TestConversation", new FileKeyExportPair(0, 49), true),
+            new ConvoLineOccurrence("SecondConversation", new FileKeyExportPair(0, 59), false)
+        ]);
 
         string path = Path.GetTempFileName();
         try
         {
-            // Match the writer's container: the combined schema plus its v9 compatibility entry.
-            // The public loader must choose the current entry, since v9 loses the new metadata and Remote Events.
-            using (var archive = new ZipArchive(File.Create(path), ZipArchiveMode.Create))
+            await using (var output = File.Create(path)) await AssetDBArchive.WriteAsync(output, source);
+            byte[] forkBytes;
+            byte[] upstreamBytes;
+            using (var archive = ZipFile.OpenRead(path))
             {
-                using (var payload = archive.CreateEntry($"MasterDB.LE2_{AssetDatabaseWindow.dbCurrentBuild}.bin").Open())
-                    BinaryConverter.Serialize(source, payload);
-                using (var legacy = archive.CreateEntry("MasterDB.LE2_9.0.bin").Open())
-                    BinaryConverter.Serialize(AssetDBLegacyV9.FromAssetDB(source), legacy);
+                CollectionAssert.AreEquivalent(new[] { "MasterDB.LE2_11.0.bin", "MasterDB.LE2_10.0.bin" },
+                    archive.Entries.Select(entry => entry.Name).ToArray(), "New saves must contain exactly two entries, with no v9 copy.");
+                forkBytes = ReadEntry(archive.GetEntry("MasterDB.LE2_11.0.bin"));
+                upstreamBytes = ReadEntry(archive.GetEntry("MasterDB.LE2_10.0.bin"));
             }
+            // This golden was generated by compiling exact upstream AssetDB.cs in the independent oracle.
+            // Every portable record list is populated, including all plot lists, filters and conversation lines.
+            CollectionAssert.AreEqual(File.ReadAllBytes(Path.Combine(fixtureDirectory, "AssetDB-upstream-v10.bin")), upstreamBytes);
+            var nightly = BinaryConverter.Deserialize<AssetDBUpstreamV10>(upstreamBytes);
+            Assert.AreEqual("10.0", nightly.DatabaseVersion);
+            Assert.HasCount(2, nightly.Meshes);
+            Assert.IsFalse(nightly.Meshes.Any(mesh => mesh.IsVolume));
+            Assert.AreEqual("Example dialogue", nightly.Lines.Single().Line);
+            Assert.AreEqual("TestConversation", nightly.Lines.Single().Convo);
+            Assert.AreEqual(49, nightly.Conversations.Single().ConvFile.UIndex);
+
             var loaded = new AssetDB();
-
             await AssetDatabaseWindow.LoadDatabase(path, MEGame.LE2, loaded, CancellationToken.None);
-
             Assert.AreEqual("11.0", loaded.DatabaseVersion);
             Assert.AreEqual(source.Game, loaded.Game);
+            Assert.AreEqual(source.Localization, loaded.Localization);
             Assert.AreEqual(source.GenerationDate, loaded.GenerationDate);
             CollectionAssert.AreEqual(source.FileList, loaded.FileList);
             CollectionAssert.AreEqual(source.ContentDir, loaded.ContentDir);
-            var loadedMaterial = loaded.Materials.Single();
-            Assert.AreEqual(material.InstancedFullPath, loadedMaterial.InstancedFullPath);
-            Assert.AreEqual(material.ClassName, loadedMaterial.ClassName);
-            Assert.AreEqual(material.ParentPath, loadedMaterial.ParentPath);
-            CollectionAssert.AreEqual(material.MatSettings, loadedMaterial.MatSettings);
-            CollectionAssert.AreEqual(material.Usages, loadedMaterial.Usages);
-            var loadedMesh = loaded.Meshes.Single(record => !record.IsVolume);
-            Assert.AreEqual(mesh.InstancedFullPath, loadedMesh.InstancedFullPath);
-            CollectionAssert.AreEqual(mesh.Usages, loadedMesh.Usages);
-            var loadedVolume = loaded.Meshes.Single(record => record.IsVolume);
-            Assert.IsTrue(loadedVolume.IsBlockingVolume);
-            Assert.IsNull(loadedVolume.InstancedFullPath, "Volume catalog entries must not become mesh-picker assets.");
-            CollectionAssert.AreEqual(volume.Usages, loadedVolume.Usages);
-            Assert.AreEqual(particle.InstancedFullPath, loaded.Particles.Single().InstancedFullPath);
-            Assert.AreEqual(particle.EffectCount, loaded.Particles.Single().EffectCount);
-            CollectionAssert.AreEqual(particle.Usages, loaded.Particles.Single().Usages);
-            Assert.AreEqual(remoteEvent.EventName, loaded.RemoteEvents.Single().EventName);
-            CollectionAssert.AreEqual(remoteEvent.Usages, loaded.RemoteEvents.Single().Usages);
+            Assert.HasCount(2, loaded.Meshes.Where(mesh => mesh.IsVolume).ToList());
+            CollectionAssert.AreEqual(source.RemoteEvents.Single().Usages, loaded.RemoteEvents.Single().Usages);
+            Assert.AreEqual("StartFog", loaded.RemoteEvents.Single().EventName);
+            Assert.HasCount(2, loaded.Lines.Single().Occurrences);
+            Assert.AreEqual("SecondConversation", loaded.Lines.Single().Occurrences[1].Convo);
+            Assert.AreEqual(59, loaded.Lines.Single().Occurrences[1].ConvFile.UIndex);
+            using var roundtrip = new MemoryStream();
+            BinaryConverter.Serialize(loaded, roundtrip);
+            CollectionAssert.AreEqual(forkBytes, roundtrip.ToArray(), "The fork reader must retain the complete v11 payload.");
+
+            if (Environment.GetEnvironmentVariable("LEX_ASSET_DB_ARCHIVE_ARTIFACT_DIRECTORY") is { Length: > 0 } artifacts)
+            {
+                Directory.CreateDirectory(artifacts);
+                File.Copy(path, Path.Combine(artifacts, "AssetDatabase-dual-schema.zip"), overwrite: true);
+            }
         }
-        finally
-        {
-            File.Delete(path);
-        }
+        finally { File.Delete(path); }
     }
 
     [TestMethod]

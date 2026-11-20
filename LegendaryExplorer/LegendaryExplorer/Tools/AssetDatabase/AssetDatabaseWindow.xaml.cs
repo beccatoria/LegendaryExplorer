@@ -616,22 +616,7 @@ namespace LegendaryExplorer.Tools.AssetDatabase
 
             await using (var fileStream = new FileStream(CurrentDBPath, FileMode.Create))
             {
-                using (var archive = new ZipArchive(fileStream, ZipArchiveMode.Create, true))
-                {
-                    string build = dbCurrentBuild.Trim(' ', '*', '.');
-                    {
-                        ZipArchiveEntry archiveEntry = archive.CreateEntry($"MasterDB.{CurrentGame}_{build}.bin");
-                        await using Stream entryStream = archiveEntry.Open();
-                        await Task.Run(() => BinaryConverter.Serialize(CurrentDataBase, entryStream));
-                    }
-
-                    {
-                        ZipArchiveEntry legacyArchiveEntry = archive.CreateEntry($"MasterDB.{CurrentGame}_9.0.bin");
-                        await using Stream legacyEntryStream = legacyArchiveEntry.Open();
-                        var legacyDb = AssetDBLegacyV9.FromAssetDB(CurrentDataBase);
-                        await Task.Run(() => BinaryConverter.Serialize(legacyDb, legacyEntryStream));
-                    }
-                }
+                await AssetDBArchive.WriteAsync(fileStream, CurrentDataBase);
             }
             menu_SaveXEmptyLines.IsEnabled = false;
             CurrentOverallOperationText = $"Database saved.";

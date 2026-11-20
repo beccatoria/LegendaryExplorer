@@ -1807,6 +1807,21 @@ namespace LegendaryExplorer.UserControls.PackageEditorControls
 
         // EXPERIMENTS: OTHER PEOPLE ------------------------------------------------------------
         #region Other people's experiments
+        private void TurnOffStaticLighting_Click(object sender, RoutedEventArgs e)
+        {
+            PackageEditorExperimentsO.TurnOffStaticLighting(GetPEWindow());
+        }
+
+        private void CheckInitializedLights_Click(object sender, RoutedEventArgs e)
+        {
+            PackageEditorExperimentsO.CheckInitializedLights(GetPEWindow());
+        }
+
+        private void StripLightmapsAndPrepForLightingBake_Click(object sender, RoutedEventArgs e)
+        {
+            PackageEditorExperimentsO.StripLightmapsAndPrepForLightingBake(GetPEWindow());
+        }
+
         private void FindClosestLights_Click(object sender, RoutedEventArgs e)
         {
             PackageEditorExperimentsO.FindClosestLights(GetPEWindow());

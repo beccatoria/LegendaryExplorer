@@ -4343,12 +4343,24 @@ defaultproperties
             }
 
             var smc = ObjectBinary.From<StaticMeshComponent>(exp);
-            foreach (var lod in smc.LODData)
+            if (StripComponentLightmaps(smc))
             {
-                lod.LightMap = new LightMap(); // This means no lightmap.
+                exp.WriteBinary(smc);
             }
+        }
 
-            exp.WriteBinary(smc);
+        internal static bool StripComponentLightmaps(StaticMeshComponent component)
+        {
+            bool stripped = false;
+            foreach (var lod in component.LODData)
+            {
+                if (lod.LightMap.LightMapType != ELightMapType.LMT_None)
+                {
+                    lod.LightMap = new LightMap(); // This means no lightmap.
+                    stripped = true;
+                }
+            }
+            return stripped;
         }
 
         public static void FixFXAMemoryNames(PackageEditorWindow peWindow)

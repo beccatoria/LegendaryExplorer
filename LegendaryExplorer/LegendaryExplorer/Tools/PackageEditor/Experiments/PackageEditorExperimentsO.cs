@@ -25,6 +25,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using LegendaryExplorer.SharedUI;
+using LegendaryExplorer.Tools.LevelEditor.Scene3D;
 using Microsoft.WindowsAPICodePack.Dialogs;
 using Microsoft.WindowsAPICodePack.Taskbar;
 using static LegendaryExplorer.Misc.ExperimentsTools.PackageAutomations;
@@ -85,6 +86,573 @@ namespace LegendaryExplorer.Tools.PackageEditor.Experiments
                 return string.Join(", ", issues);
             }
         }
+
+        internal sealed class LightInitializationListItem : CheckedListItem
+        {
+            public bool IsInitialized { get; init; }
+        }
+
+        public static void TurnOffStaticLighting(PackageEditorWindow pew)
+        {
+            if (pew?.Pcc is null)
+            {
+                return;
+            }
+
+            const string title = "turn off static lighting";
+            IMEPackage package = pew.Pcc;
+            List<CheckedListItem> items = BuildStaticLightingItems(package);
+            if (items.Count == 0)
+            {
+                MessageBox.Show(pew, "No lights without the Dynamic lighting channel were found in this package.",
+                    title, MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var dialog = new CheckedListDialog(items, title,
+                $"Found {items.Count} light component(s) without the Dynamic lighting channel in {package.FileNameNoExtension}, including collection members.\n"
+                + "Channel values include inherited/default settings. Double-click a row to inspect its light component while this window stays open.\n"
+                + "Add or update bEnabled = false for checked lights. Unchecked lights will remain unchanged.",
+                pew, "Turn Off Selected")
+            {
+                Width = 1100,
+                Height = 600
+            };
+            dialog.DoubleClickItemHandler = item =>
+            {
+                if (pew.Pcc == package && item?.Tag is ExportEntry export
+                    && package.GetEntry(export.UIndex) == export)
+                {
+                    pew.GoToNumber(export.UIndex);
+                    pew.Activate();
+                }
+            };
+            dialog.Closed += (_, _) =>
+            {
+                if (!dialog.IsAccepted)
+                {
+                    return;
+                }
+                if (pew.Pcc != package)
+                {
+                    MessageBox.Show(pew, "The open package has changed. Run the experiment again for the current package.",
+                        title, MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
+                var selectedItems = dialog.GetSelectedItems();
+                using var cache = new PackageCache(title);
+                int changedCount = 0;
+                List<EntryStringPair> failures = [];
+                foreach (var item in selectedItems)
+                {
+                    if (item.Tag is not ExportEntry export)
+                    {
+                        continue;
+                    }
+                    try
+                    {
+                        if (DisableStaticLight(export, cache))
+                        {
+                            changedCount++;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        failures.Add(new EntryStringPair(export, $"[{export.UIndex}] {export.InstancedFullPath}: {ex.Message}"));
+                    }
+                }
+
+                string summary = $"Selected: {selectedItems.Count}. Disabled: {changedCount}.\n"
+                    + $"Already explicitly disabled, now dynamic, or no longer eligible: {selectedItems.Count - changedCount - failures.Count}.";
+                if (changedCount > 0)
+                {
+                    summary += "\n\nRemember to save the package.";
+                }
+                if (failures.Count > 0)
+                {
+                    new ListDialog(failures, title, $"{summary}\nFailed: {failures.Count}.", pew, 1000, 500).Show();
+                }
+                else
+                {
+                    MessageBox.Show(pew, summary, title, MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+            };
+            dialog.Show();
+        }
+
+        internal static List<CheckedListItem> BuildStaticLightingItems(IMEPackage package)
+        {
+            using var cache = new PackageCache("turn off static lighting");
+            List<CheckedListItem> items = [];
+            foreach (ExportEntry light in package.Exports.Where(IsLightExperimentCandidate))
+            {
+                var effective = EffectiveLightingProperties.Read(light, cache);
+                if (HasDynamicLighting(effective))
+                {
+                    continue;
+                }
+
+                bool enabled = effective.GetProp<BoolProperty>("bEnabled") is not { Value: false };
+                string displayName = $"{BuildActorSelectionDisplayName(light)} ({light.ClassName}) | Dynamic: False | bEnabled: {enabled}";
+                if (light.Parent is ExportEntry owner)
+                {
+                    displayName += owner.IsA("StaticLightCollectionActor") ? " | Static lighting collection" : " | Outside static lighting collection";
+                    displayName += $" | Owner: {BuildActorSelectionDisplayName(owner)}";
+                }
+                else
+                {
+                    displayName += " | Outside static lighting collection";
+                }
+                items.Add(new CheckedListItem { DisplayName = displayName, IsSelected = true, Tag = light });
+            }
+            return items;
+        }
+
+        internal static bool DisableStaticLight(ExportEntry light, PackageCache cache)
+        {
+            if (light.FileRef.GetEntry(light.UIndex) != light || !IsLightExperimentCandidate(light))
+            {
+                return false;
+            }
+            // A light may have acquired the Dynamic channel while the modeless list was open.
+            if (HasDynamicLighting(EffectiveLightingProperties.Read(light, cache)))
+            {
+                return false;
+            }
+            var properties = light.GetProperties();
+            if (properties.GetProp<BoolProperty>("bEnabled") is { Value: false })
+            {
+                return false;
+            }
+            properties.AddOrReplaceProp(new BoolProperty(false, "bEnabled"));
+            light.WriteProperties(properties);
+            return true;
+        }
+
+        private static bool HasDynamicLighting(PropertyCollection properties)
+            => (LightingChannels.FromProperty(properties.GetProp<StructProperty>("LightingChannels"), LightingChannels.LightDefault,
+                isInitialized: true, LightingChannels.LightDefault).Channels & LightingChannels.DynamicBit) != 0;
+
+        public static void CheckInitializedLights(PackageEditorWindow pew)
+        {
+            if (pew?.Pcc is null)
+            {
+                return;
+            }
+
+            const string title = "check bInitialized Lights";
+            IMEPackage package = pew.Pcc;
+            List<CheckedListItem> items = BuildLightInitializationItems(package);
+            if (items.Count == 0)
+            {
+                MessageBox.Show(pew, "No light component exports were found in this package.", title,
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var dialog = new CheckedListDialog(items, title,
+                $"Found {items.Count} light component(s) in {package.FileNameNoExtension}, including lights in static lighting collections.\n"
+                + "Shows LightingChannels.bInitialized, including inherited/default values.\n"
+                + "Changing Show selects matching lights and unchecks the rest. Select All affects only visible rows.\n"
+                + "Double-click a row to inspect its light component while this window stays open.\n"
+                + "Set LightingChannels.bInitialized to true for checked lights. Unchecked lights will remain unchanged.",
+                pew, "Set Selected to True", filters: CreateLightInitializationFilters())
+            {
+                Width = 1100,
+                Height = 600
+            };
+            dialog.DoubleClickItemHandler = item =>
+            {
+                if (pew.Pcc == package && item?.Tag is ExportEntry export
+                    && package.GetEntry(export.UIndex) == export)
+                {
+                    pew.GoToNumber(export.UIndex);
+                    pew.Activate();
+                }
+            };
+            dialog.Closed += (_, _) =>
+            {
+                if (!dialog.IsAccepted)
+                {
+                    return;
+                }
+                if (pew.Pcc != package)
+                {
+                    MessageBox.Show(pew, "The open package has changed. Run the experiment again for the current package.",
+                        title, MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
+                var selectedItems = dialog.GetSelectedItems();
+                int changedCount = 0;
+                List<EntryStringPair> failures = [];
+                foreach (var item in selectedItems)
+                {
+                    if (item.Tag is not ExportEntry export)
+                    {
+                        continue;
+                    }
+                    try
+                    {
+                        if (InitializeLight(export))
+                        {
+                            changedCount++;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        failures.Add(new EntryStringPair(export, $"[{export.UIndex}] {export.InstancedFullPath}: {ex.Message}"));
+                    }
+                }
+
+                string summary = $"Selected: {selectedItems.Count}. Updated: {changedCount}. "
+                    + $"Already explicitly true or no longer eligible: {selectedItems.Count - changedCount - failures.Count}.";
+                if (changedCount > 0)
+                {
+                    summary += "\n\nRemember to save the package.";
+                }
+                if (failures.Count > 0)
+                {
+                    new ListDialog(failures, title, $"{summary}\nFailed: {failures.Count}.", pew, 1000, 500).Show();
+                }
+                else
+                {
+                    MessageBox.Show(pew, summary, title, MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+            };
+            dialog.Show();
+        }
+
+        internal static List<CheckedListFilter> CreateLightInitializationFilters() =>
+        [
+            new("All", _ => true),
+            new("True only", item => item is LightInitializationListItem { IsInitialized: true }),
+            new("False only", item => item is LightInitializationListItem { IsInitialized: false })
+        ];
+
+        internal static List<CheckedListItem> BuildLightInitializationItems(IMEPackage package)
+        {
+            using var cache = new PackageCache("check bInitialized Lights");
+            List<CheckedListItem> items = [];
+            // Enumerating components directly includes collection members and standalone lights exactly once.
+            foreach (ExportEntry light in package.Exports.Where(IsLightExperimentCandidate))
+            {
+                var explicitFlag = light.GetProperty<StructProperty>("LightingChannels")?.GetProp<BoolProperty>("bInitialized");
+                bool initialized = explicitFlag?.Value
+                    ?? EffectiveLightingProperties.Read(light, cache).GetProp<StructProperty>("LightingChannels")?.GetProp<BoolProperty>("bInitialized")?.Value
+                    ?? true; // Match LightSettings.Read's LightComponent default when no serialized flag can be resolved.
+                string displayName = $"{BuildActorSelectionDisplayName(light)} ({light.ClassName}) | LightingChannels.bInitialized: {initialized}";
+                if (explicitFlag is null)
+                {
+                    displayName += " (inherited/default)";
+                }
+                if (light.Parent is ExportEntry owner)
+                {
+                    displayName += owner.IsA("StaticLightCollectionActor") ? " | Static lighting collection" : " | Outside static lighting collection";
+                    displayName += $" | Owner: {BuildActorSelectionDisplayName(owner)}";
+                }
+                else
+                {
+                    displayName += " | Outside static lighting collection";
+                }
+                items.Add(new LightInitializationListItem
+                {
+                    DisplayName = displayName, IsInitialized = initialized, IsSelected = true, Tag = light
+                });
+            }
+            return items;
+        }
+
+        internal static bool InitializeLight(ExportEntry light)
+        {
+            if (light.FileRef.GetEntry(light.UIndex) != light || !IsLightExperimentCandidate(light))
+            {
+                return false;
+            }
+
+            // Only edit the instance's flag; preserve its other channel settings, properties and binary.
+            var properties = light.GetProperties();
+            if (!SetLightingChannelsInitialized(properties))
+            {
+                return false;
+            }
+            light.WriteProperties(properties);
+            return true;
+        }
+
+        private static bool SetLightingChannelsInitialized(PropertyCollection properties)
+        {
+            var channels = properties.GetProp<StructProperty>("LightingChannels");
+            if (channels?.GetProp<BoolProperty>("bInitialized") is { Value: true })
+            {
+                return false;
+            }
+            if (channels is null)
+            {
+                channels = new StructProperty("LightingChannelContainer", new PropertyCollection(), "LightingChannels");
+                properties.Add(channels);
+            }
+            channels.Properties.AddOrReplaceProp(new BoolProperty(true, "bInitialized"));
+            return true;
+        }
+
+        private static bool IsLightExperimentCandidate(ExportEntry export)
+            => !export.IsDefaultObject && export.IsA("LightComponent");
+
+        public static void StripLightmapsAndPrepForLightingBake(PackageEditorWindow pew)
+        {
+            if (pew?.Pcc is null)
+            {
+                return;
+            }
+
+            const string title = "strip lightmaps and prep for lighting bake";
+            IMEPackage package = pew.Pcc;
+            List<CheckedListItem> items = BuildPrecomputedShadowItems(package);
+            if (items.Count == 0)
+            {
+                MessageBox.Show(pew,
+                    "No StaticMeshComponent or SkeletalMeshComponent exports with an explicit bUsePrecomputedShadows property were found in this package.",
+                    title, MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var actions = CreateLightingBakeOptions();
+            var dialog = new CheckedListDialog(items, title,
+                $"Found {items.Count} mesh component(s) in {package.FileNameNoExtension}.\n"
+                + "Double-click a row to inspect its export while this window stays open.\n"
+                + "Changing Show selects matching components and unchecks the rest. Select All affects only visible rows.\n"
+                + "Choose any combination of actions below. Each unchecked action leaves its corresponding property unchanged.\n"
+                + "Unchecked components will remain unchanged.",
+                pew, "Apply to Selected", filters: CreatePrecomputedShadowFilters(),
+                options: [actions.StripLightmaps, actions.EnablePrecomputedShadows, actions.SetLightmapOverride,
+                    actions.SetLightmapResolution, actions.InitializeLightingChannels])
+            {
+                Width = 1100,
+                Height = 600
+            };
+            dialog.DoubleClickItemHandler = item =>
+            {
+                if (pew.Pcc == package && item?.Tag is ExportEntry export
+                    && package.GetEntry(export.UIndex) == export)
+                {
+                    pew.GoToNumber(export.UIndex);
+                    pew.Activate();
+                }
+            };
+            dialog.Closed += (_, _) =>
+            {
+                if (!dialog.IsAccepted)
+                {
+                    return;
+                }
+
+                // The modeless dialog allows the editor to load a different package during review.
+                if (pew.Pcc != package)
+                {
+                    MessageBox.Show(pew, "The open package has changed. Run the experiment again for the current package.",
+                        title, MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
+                var selectedItems = dialog.GetSelectedItems();
+                int changedCount = 0;
+                int shadowsEnabledCount = 0;
+                int lightmapsStrippedCount = 0;
+                int resolutionsOverriddenCount = 0;
+                int lightingChannelsInitializedCount = 0;
+                List<EntryStringPair> failures = [];
+                foreach (var item in selectedItems)
+                {
+                    if (item.Tag is not ExportEntry export)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        var result = PrepareMeshComponentForLightingBake(export,
+                            stripLightmaps: actions.StripLightmaps.IsChecked,
+                            enablePrecomputedShadows: actions.EnablePrecomputedShadows.IsChecked,
+                            lightMapResolution: actions.SetLightmapResolution.IsChecked ? actions.SetLightmapResolution.IntegerValue : null,
+                            overrideLightMapRes: actions.SetLightmapOverride.IsChecked ? actions.SetLightmapOverride.BooleanValue : null,
+                            initializeLightingChannels: actions.InitializeLightingChannels.IsChecked);
+                        if (result.ShadowsEnabled || result.LightmapStripped || result.ResolutionOverridden || result.LightingChannelsInitialized)
+                        {
+                            changedCount++;
+                        }
+                        if (result.ShadowsEnabled)
+                        {
+                            shadowsEnabledCount++;
+                        }
+                        if (result.LightmapStripped)
+                        {
+                            lightmapsStrippedCount++;
+                        }
+                        if (result.ResolutionOverridden)
+                        {
+                            resolutionsOverriddenCount++;
+                        }
+                        if (result.LightingChannelsInitialized)
+                        {
+                            lightingChannelsInitializedCount++;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        failures.Add(new EntryStringPair(export, $"[{export.UIndex}] {export.InstancedFullPath}: {ex.Message}"));
+                    }
+                }
+
+                string summary = $"Selected: {selectedItems.Count}. Changed: {changedCount}.\n"
+                    + $"bUsePrecomputedShadows changed to true: {shadowsEnabledCount}. Components with lightmaps stripped: {lightmapsStrippedCount}.\n"
+                    + $"Components with lightmap override flag or resolution updated: {resolutionsOverriddenCount}.\n"
+                    + $"LightingChannels.bInitialized set to true: {lightingChannelsInitializedCount}.\n"
+                    + $"No change needed or no longer eligible: {selectedItems.Count - changedCount - failures.Count}.";
+                if (changedCount > 0)
+                {
+                    summary += "\n\nRemember to save the package.";
+                }
+
+                if (failures.Count > 0)
+                {
+                    new ListDialog(failures, title, $"{summary}\nFailed: {failures.Count}.", pew, 1000, 500).Show();
+                }
+                else
+                {
+                    MessageBox.Show(pew, summary, title, MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+            };
+            dialog.Show();
+        }
+
+        internal static (CheckedListOption StripLightmaps, CheckedListOption EnablePrecomputedShadows,
+            CheckedListOption SetLightmapOverride, CheckedListOption SetLightmapResolution,
+            CheckedListOption InitializeLightingChannels) CreateLightingBakeOptions()
+            => (new() { DisplayName = "Strip lightmaps" }, new() { DisplayName = "Set bUsePrecomputedShadows to true" },
+                new() { DisplayName = "Set bOverrideLightMapRes", IsChecked = false, HasBooleanValue = true },
+                new() { DisplayName = "Set OverriddenLightMapRes", IsChecked = false, HasIntegerValue = true, IntegerValue = 128 },
+                new() { DisplayName = "Set LightingChannels.bInitialized to true", IsChecked = false });
+
+        internal static List<CheckedListFilter> CreatePrecomputedShadowFilters() =>
+        [
+            new("All", _ => true),
+            new("True only", item => item.Tag is ExportEntry export
+                && export.GetProperty<BoolProperty>("bUsePrecomputedShadows")?.Value == true),
+            new("False only", item => item.Tag is ExportEntry export
+                && export.GetProperty<BoolProperty>("bUsePrecomputedShadows")?.Value == false)
+        ];
+
+        internal static List<CheckedListItem> BuildPrecomputedShadowItems(IMEPackage package)
+        {
+            List<CheckedListItem> items = [];
+            foreach (ExportEntry export in package.Exports)
+            {
+                if (!IsPrecomputedShadowMeshComponent(export)
+                    || export.GetProperty<BoolProperty>("bUsePrecomputedShadows") is not { } property)
+                {
+                    continue;
+                }
+
+                string displayName = $"{BuildActorSelectionDisplayName(export)} ({export.ClassName}) | bUsePrecomputedShadows: {property.Value}";
+                // Tags usually belong to the actor rather than its mesh component.
+                for (IEntry parent = export.Parent; parent is not null; parent = parent.Parent)
+                {
+                    if (parent is not ExportEntry owner || !owner.IsA("Actor"))
+                    {
+                        continue;
+                    }
+
+                    string tag = GetTagOrUniqueTagValue(owner, "Tag", "m_Tag");
+                    string uniqueTag = GetTagOrUniqueTagValue(owner, "UniqueTag", "m_UniqueTag");
+                    if (!string.IsNullOrWhiteSpace(tag))
+                    {
+                        displayName += $" | Owner Tag: {tag}";
+                    }
+                    if (!string.IsNullOrWhiteSpace(uniqueTag))
+                    {
+                        displayName += $" | Owner UniqueTag: {uniqueTag}";
+                    }
+                    break;
+                }
+
+                items.Add(new CheckedListItem { DisplayName = displayName, IsSelected = true, Tag = export });
+            }
+            return items;
+        }
+
+        internal static (bool ShadowsEnabled, bool LightmapStripped, bool ResolutionOverridden, bool LightingChannelsInitialized) PrepareMeshComponentForLightingBake(ExportEntry export,
+            bool stripLightmaps = true, bool enablePrecomputedShadows = true, int? lightMapResolution = null,
+            bool? overrideLightMapRes = null, bool initializeLightingChannels = false)
+        {
+            if (lightMapResolution < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(lightMapResolution), "Lightmap resolution must be zero or greater.");
+            }
+            if (!stripLightmaps && !enablePrecomputedShadows && lightMapResolution is null && overrideLightMapRes is null && !initializeLightingChannels)
+            {
+                return default;
+            }
+            // Re-read properties so edits made while reviewing the list are preserved.
+            if (export.FileRef.GetEntry(export.UIndex) != export || !IsPrecomputedShadowMeshComponent(export))
+            {
+                return default;
+            }
+
+            var properties = export.GetProperties();
+            if (properties.GetProp<BoolProperty>("bUsePrecomputedShadows") is not { } property)
+            {
+                return default;
+            }
+
+            bool shadowsEnabled = enablePrecomputedShadows && !property.Value;
+            bool overrideFlagChanged = overrideLightMapRes.HasValue
+                && (properties.GetProp<Property>("bOverrideLightMapRes") as BoolProperty)?.Value != overrideLightMapRes.Value;
+            bool resolutionChanged = lightMapResolution.HasValue
+                && (properties.GetProp<Property>("OverriddenLightMapRes") as IntProperty)?.Value != lightMapResolution.Value;
+            bool resolutionOverridden = overrideFlagChanged || resolutionChanged;
+            bool lightmapStripped = false;
+            StaticMeshComponent mesh = null;
+            // The original strip experiment applies to static mesh LOD lightmaps, not skeletal mesh binary.
+            if (stripLightmaps && !export.IsDefaultObject && export.IsA("StaticMeshComponent"))
+            {
+                mesh = ObjectBinary.From<StaticMeshComponent>(export);
+                lightmapStripped = PackageEditorExperimentsM.StripComponentLightmaps(mesh);
+            }
+
+            bool lightingChannelsInitialized = initializeLightingChannels && SetLightingChannelsInitialized(properties);
+            if (!shadowsEnabled && !lightmapStripped && !resolutionOverridden && !lightingChannelsInitialized)
+            {
+                return default;
+            }
+
+            if (shadowsEnabled)
+            {
+                property.Value = true;
+            }
+            if (overrideFlagChanged)
+            {
+                properties.AddOrReplaceProp(new BoolProperty(overrideLightMapRes.Value, "bOverrideLightMapRes"));
+            }
+            if (resolutionChanged)
+            {
+                properties.AddOrReplaceProp(new IntProperty(lightMapResolution.Value, "OverriddenLightMapRes"));
+            }
+            // Commit together so a lightmap parsing/serialization failure cannot leave a partial property edit.
+            if (lightmapStripped)
+            {
+                export.WritePropertiesAndBinary(properties, mesh);
+            }
+            else
+            {
+                export.WriteProperties(properties);
+            }
+            return (shadowsEnabled, lightmapStripped, resolutionOverridden, lightingChannelsInitialized);
+        }
+
+        private static bool IsPrecomputedShadowMeshComponent(ExportEntry export)
+            => export.IsA("StaticMeshComponent") || export.IsA("SkeletalMeshComponent");
 
         public static void FindClosestLights(PackageEditorWindow pew)
         {
@@ -1015,10 +1583,13 @@ namespace LegendaryExplorer.Tools.PackageEditor.Experiments
 
         private static string GetTagOrUniqueTagValue(ExportEntry export, string nameProp, string altNameProp)
         {
-            return export.GetProperty<NameProperty>(nameProp)?.Value.Instanced
-                ?? export.GetProperty<NameProperty>(altNameProp)?.Value.Instanced
-                ?? export.GetProperty<StrProperty>(nameProp)?.Value
-                ?? export.GetProperty<StrProperty>(altNameProp)?.Value;
+            var properties = export.GetProperties();
+            var primary = properties.GetProp<Property>(nameProp);
+            var alternate = properties.GetProp<Property>(altNameProp);
+            return (primary as NameProperty)?.Value.Instanced
+                ?? (alternate as NameProperty)?.Value.Instanced
+                ?? (primary as StrProperty)?.Value
+                ?? (alternate as StrProperty)?.Value;
         }
 
         private static bool ShowCheckedListDialogNonModal(CheckedListDialog dialog)

@@ -1,0 +1,33 @@
+{
+  "Game": "LE2", "Localization": "INT", "GenerationDate": "combined schema fixture", "DatabaseVersion": "10.0",
+  "ContentDir": ["DLC_MOD_Test"], "FileList": [{"FileName": "BioD_Test.pcc", "DirectoryKey": 0}],
+  "ClassRecords": [{"Class": "TestActor", "DefinitionFile": 0, "DefinitionUIndex": 40, "SuperClass": "Actor", "IsModOnly": true,
+    "PropertyRecords": [{"Property": "Location", "Type": "StructProperty"}],
+    "Usages": [{"FileKey": 0, "UIndex": 41, "IsDefault": true, "IsMod": true}]}],
+  "Materials": [{"MaterialName": "FogInstance", "ParentPackage": "Effects", "IsDLCOnly": true,
+    "InstancedFullPath": "Effects.FogInstance", "ClassName": "MaterialInstanceConstant", "ParentPath": "Effects.FogParent",
+    "MatSettings": [{"Name": "bUsedWithDecals", "Parm1": "BoolProperty", "Parm2": "True"}],
+    "Usages": [{"FileKey": 0, "UIndex": 42, "IsInDLC": true}]}],
+  "MaterialBoolSpecs": [{"PropertyName": "bUsedWithDecals", "Inverted": true, "FilterName": "Decal compatible", "Description": "Fixture filter", "IsSelected": false, "ShowInUI": true}],
+  "Animations": [{"AnimSequence": "Package.Anim", "SeqName": "Wave", "AnimData": "Bones", "Length": 1.5, "Frames": 30,
+    "Compression": "ACF_None", "KeyFormat": "AKF_ConstantKeyLerp", "IsAmbPerf": true, "IsModOnly": true,
+    "Usages": [{"FileKey": 0, "UIndex": 43, "IsInMod": true}]}],
+  "Meshes": [{"MeshName": "FogCard", "InstancedFullPath": "VolumetricMeshes.FogCard", "IsSkeleton": false, "IsModOnly": true, "BoneCount": 0,
+    "Usages": [{"FileKey": 0, "UIndex": 44, "IsInMod": true}]},
+    {"MeshName": "Skeleton", "InstancedFullPath": "Characters.Skeleton", "IsSkeleton": true, "IsModOnly": false, "BoneCount": 13,
+    "Usages": [{"FileKey": 0, "UIndex": 45, "IsInMod": false}]}],
+  "Particles": [{"PSName": "FogParticle", "ParentPackage": "Effects", "InstancedFullPath": "Effects.FogParticle", "IsDLCOnly": false,
+    "IsModOnly": true, "EffectCount": 7, "VFXType": "ParticleSystem", "Usages": [{"FileKey": 0, "UIndex": 46, "IsInDLC": false, "IsInMod": true}]}],
+  "Textures": [{"TextureName": "FogTexture", "ParentPackage": "Effects", "IsDLCOnly": true, "IsModOnly": false, "CFormat": "PF_DXT5",
+    "TexGrp": "TEXTUREGROUP_World", "SizeX": 1024, "SizeY": 512, "CRC": "12345678", "Usages": [{"FileKey": 0, "UIndex": 47, "IsInDLC": true, "IsInMod": false}]}],
+  "GUIElements": [{"GUIName": "TestGUI", "DataSize": 1234, "IsModOnly": true, "Usages": [{"FileKey": 0, "UIndex": 48, "IsInMod": true}]}],
+  "Conversations": [{"ConvName": "TestConversation", "IsAmbient": true, "ConvFile": {"FileKey": 0, "UIndex": 49}}],
+  "Lines": [{"StrRef": 1000, "Speaker": "Speaker", "Line": "Example dialogue", "Convo": "TestConversation"}],
+  "PlotUsages": {
+    "Bools": [{"ElementType": "Bool", "ElementID": 99999991, "Usages": [{"FileKey": 0, "UIndex": 50, "IsMod": true, "Context": "Sequence", "ContainerID": 51}], "BaseUsage": {"FileKey": 0, "UIndex": 52, "IsMod": false, "Context": "Package"}}],
+    "Ints": [{"ElementType": "Int", "ElementID": 99999992, "Usages": [{"FileKey": 0, "UIndex": 53, "IsMod": true, "Context": "Dialogue"}]}],
+    "Floats": [{"ElementType": "Float", "ElementID": 99999993, "Usages": [{"FileKey": 0, "UIndex": 54, "IsMod": false, "Context": "Conditional"}]}],
+    "Conditionals": [{"ElementType": "Conditional", "ElementID": 99999994, "Usages": [{"FileKey": 0, "UIndex": 55, "IsMod": true, "Context": "CndFile"}]}],
+    "Transitions": [{"ElementType": "Transition", "ElementID": 99999995, "Usages": [{"FileKey": 0, "UIndex": 56, "IsMod": false, "Context": "Transition"}]}]
+  }
+}

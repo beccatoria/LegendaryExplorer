@@ -10,12 +10,30 @@
         Title="Select Items" Width="500" Height="450">
     <DockPanel Margin="10" LastChildFill="True">
         <TextBlock Text="{Binding TopText}" TextWrapping="Wrap" DockPanel.Dock="Top" Margin="0,0,0,8"/>
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding FilterVisibility}">
+            <TextBlock Text="Show:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <ComboBox ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}" DisplayMemberPath="DisplayName" MinWidth="160"/>
+        </StackPanel>
+        <ItemsControl x:Name="OptionsList" ItemsSource="{Binding Options}" DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding OptionsVisibility}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                        <CheckBox Content="{Binding DisplayName}" IsChecked="{Binding IsChecked, Mode=TwoWay}" VerticalAlignment="Center"/>
+                        <ComboBox ItemsSource="{Binding BooleanValues}" SelectedItem="{Binding BooleanValue, Mode=TwoWay}"
+                                  Width="100" Margin="8,0,0,0" IsEnabled="{Binding IsChecked}" Visibility="{Binding BooleanValueVisibility}"/>
+                        <xctk:IntegerUpDown Value="{Binding IntegerValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                           Minimum="{Binding MinimumIntegerValue}" Width="100" Margin="8,0,0,0"
+                                           IsEnabled="{Binding IsChecked}" Visibility="{Binding IntegerValueVisibility}"/>
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
         <StackPanel Orientation="Horizontal" DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,8,0,0">
             <Button Content="Select All" Click="SelectAll_Click" Padding="8,4" Margin="0,0,5,0"/>
             <Button Content="Select None" Click="SelectNone_Click" Padding="8,4" Margin="0,0,15,0"/>
-            <Button Content="{Binding PrimaryButtonText}" Click="OK_Click" IsDefault="True" Padding="20,4" Margin="0,0,5,0"/>
+            <Button x:Name="PrimaryButton" Content="{Binding PrimaryButtonText}" IsEnabled="{Binding CanAccept}" Click="OK_Click" IsDefault="True" Padding="20,4" Margin="0,0,5,0"/>
             <Button Content="Cancel" Click="Cancel_Click" IsCancel="True" Padding="20,4"/>
         </StackPanel>
-        <xctk:CheckListBox x:Name="CheckList" ItemsSource="{Binding Items}" DisplayMemberPath="DisplayName" SelectedMemberPath="IsSelected" MouseDoubleClick="CheckList_MouseDoubleClick" MouseRightButtonUp="CheckList_MouseRightButtonUp"/>
+        <xctk:CheckListBox x:Name="CheckList" ItemsSource="{Binding ItemsView}" DisplayMemberPath="DisplayName" SelectedMemberPath="IsSelected" MouseDoubleClick="CheckList_MouseDoubleClick" MouseRightButtonUp="CheckList_MouseRightButtonUp"/>
     </DockPanel>
 </bases:TrackingNotifyPropertyChangedWindowBase>
