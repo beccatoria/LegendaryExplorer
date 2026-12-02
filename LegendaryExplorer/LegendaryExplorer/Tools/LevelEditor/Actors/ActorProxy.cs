@@ -251,36 +251,22 @@ public class ActorProxy : NotifyPropertyChangedBase, IDisposable, IHitProxy
                 visibilityPackagePath = packagePath;
                 visibilityExportIndex = exportIndex;
                 visibilityKey = Export is null ? $"{packagePath}|draft:{Id.Value:N}"
-                    : EditorVisibilityState.GetActorKey(packagePath, exportIndex);
+                    : packagePath + "|" + exportIndex.ToString(System.Globalization.CultureInfo.InvariantCulture);
             }
             return visibilityKey;
         }
     }
 
     public int ActorUIndex => Export?.UIndex ?? 0;
+    // Upgrading a collection member reparents its component before its old view is rebuilt.
+    internal string IndividualVisibilityKey => CollectionOwner is { } collection && Export?.Parent is ExportEntry owner
+        && owner != collection && owner.IsA("Actor")
+            ? owner.FileRef.FilePath + "|" + owner.UIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : VisibilityKey;
+    public bool IsHiddenInEditor => Editor?.RenderContext.IndividualVisibility.IsHidden(IndividualVisibilityKey) == true;
+    internal void NotifyEditorVisibilityChanged() => OnPropertyChanged(nameof(IsHiddenInEditor));
     public ActorProxy VisibilityOwner { get; internal set; }
 
-    private bool isLight;
-    public bool IsLight
-    {
-        get => isLight || this is ILightProxy || IsActorClass("LensFlareSource");
-        protected set => isLight = value;
-    }
-    private bool isEmitter;
-    public bool IsEmitter
-    {
-        get => isEmitter || IsActorClass("Emitter") || IsActorClass("BioEmitter");
-        protected set => isEmitter = value;
-    }
-    private bool IsActorClass(string parent) => ActorClassification.IsA(ClassName, Pcc.Game, parent);
-    public bool IsStartPoint => IsActorClass("PlayerStart") || IsActorClass("Location") || IsActorClass("BioStartLocation") || ClassName == "BioStartPoint";
-    public bool IsTargetPoint => IsActorClass("TargetPoint");
-    public bool IsPointOfInterest => IsActorClass("SFXPointOfInterest");
-    public bool IsLocationActor => this is EditorActorProxy && Category is "Gameplay" or "Navigation";
-    public bool IsAmbientSound => Category == "Audio";
-    public bool IsCameraActor => Category == "Cameras";
-    public bool IsCinematicActor => this is BioStageActorProxy || IsCameraActor;
-    public bool IsDecalActor => this is DecalActorProxy || IsActorClass("MaterialInstanceActor");
     public string OwningFileName => System.IO.Path.GetFileName(Pcc.FilePath);
 
     public string DisplayText { get; private set; }

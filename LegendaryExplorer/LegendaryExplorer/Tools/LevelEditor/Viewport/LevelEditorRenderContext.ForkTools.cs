@@ -7,8 +7,9 @@ namespace LegendaryExplorer.Tools.LevelEditor;
 
 public partial class LevelEditorRenderContext
 {
-    public EditorVisibilityState Visibility { get; } = new();
+
     public EditorSelectionState Selection { get; } = new();
+    internal EditorActorVisibility IndividualVisibility { get; set; } = new();
     public event Action<ActorProxy> FocusActor;
     public event Action<BioStageOverlayMarker> SelectBioStageMarker;
     public bool LastActorSelectionWasAdditive { get; private set; }
@@ -27,62 +28,40 @@ public partial class LevelEditorRenderContext
         if (SelectedBioStageMarker is { } selected && selected.Owner == stage && !current.Contains(selected))
             SelectedBioStageMarker = null;
     }
-    public bool ShowLights { get; set; } = true;
-    public bool ShowVolumes { get; set; } = true;
-    public bool ShowVolumetrics { get; set; } = true;
-    public bool ShowEmitters { get; set; } = true;
-    public bool ShowLocationActors { get; set; } = true;
-    public bool ShowSoundPositions { get; set; } = true;
-    public bool ShowCinematicActors { get; set; } = true;
-    public bool ShowDecalActors { get; set; } = true;
     public bool ShowStageNodes { get; set; } = true;
     public bool ShowStageCameras { get; set; } = true;
-    public bool UseVisibleSetOnly { get; set; }
+    public int RenderDistance { get; set; }
     public bool HideOrdinaryMeshes { get; set; }
     private ObjectRenderMode objectRenderMode;
     public ObjectRenderMode ObjectRenderMode
     {
         get => objectRenderMode;
-        set
-        {
-            objectRenderMode = value;
-            Wireframe = value == ObjectRenderMode.Wireframe;
-            HideOrdinaryMeshes = value == ObjectRenderMode.Hidden;
-        }
+        set { objectRenderMode = value; Wireframe = value == ObjectRenderMode.Wireframe; HideOrdinaryMeshes = value == ObjectRenderMode.Hidden; }
     }
-    public float VisibleSetDistance { get; set; } = float.PositiveInfinity;
-    public float LightRenderDistance { get; set; } = float.PositiveInfinity;
+    internal Dictionary<string, bool> CaptureCategoryVisibility() => _categories.ToDictionary(pair => pair.Key, pair => pair.Value.IsVisible);
+    internal void RestoreCategoryVisibility(Dictionary<string, bool> categories)
+    {
+        foreach (var state in _categories.Values)
+            state.IsVisible = state.Name is not ("Data" or "Unsupported");
+        if (categories is null) return;
+        foreach (var (name, visible) in categories) GetCategoryState(name).IsVisible = visible;
+    }
+
     private ActorProxy _lastLeftClickedActor;
     private int _lastLeftClickX;
     private int _lastLeftClickY;
     private long _lastLeftClickTimestamp;
 
-    protected override bool IsLightContributing(Scene3D.SceneLight light)
-        => !ShowLights || !UseVisibleSetOnly || Visibility.VisibleActorKeys.Contains(light.VisibilityKey);
-
     private bool PassesForkVisibility(ActorProxy actor)
     {
         if (actor is null) return false;
+        if (IndividualVisibility.IsHidden(actor.IndividualVisibilityKey)) return false;
         if (actor.VisibilityOwner is { } owner && !IsActorVisible(owner)) return false;
-        if ((actor.IsLight && !ShowLights)
-            || (actor.IsVolume && !ShowVolumes)
-            || (actor.IsVolumetricMesh && !ShowVolumetrics)
-            || (actor.IsEmitter && !ShowEmitters)
-            || (actor.IsLocationActor && !ShowLocationActors)
-            || (actor.IsAmbientSound && !ShowSoundPositions)
-            || (actor.IsCinematicActor && !ShowCinematicActors)
-            || (actor.IsDecalActor && !ShowDecalActors))
-            return false;
-        if (actor.IsLight && Vector3.DistanceSquared(actor.Location, Camera.Position) > LightRenderDistance * LightRenderDistance)
-            return false;
-        if (actor.VisibilityOwner is null && UseVisibleSetOnly
-            && !Visibility.IsInVisibleSet(actor.VisibilityKey, GetVisibleSetDistanceSquared(actor), VisibleSetDistance * VisibleSetDistance))
-            return false;
-        return !HideOrdinaryMeshes || actor.IsVolume || actor.IsVolumetricMesh || actor.IsLight
-            || actor.IsEmitter || actor.IsLocationActor || actor.IsAmbientSound || actor.IsCinematicActor || actor.IsDecalActor;
+        if (RenderDistance > 0 && GetActorDistanceSquared(actor) > (float)RenderDistance * RenderDistance) return false;
+        return !HideOrdinaryMeshes || actor.IsVolume || actor.IsVolumetricMesh
+            || actor is EditorActorProxy or BioStageActorProxy or ILightProxy or DecalActorProxy or SplineActorProxy { IsLoft: false };
     }
-
-    public float GetVisibleSetDistanceSquared(ActorProxy actor)
+    internal float GetActorDistanceSquared(ActorProxy actor)
     {
         Vector3 delta = actor.Location - Camera.Position;
         return Camera.IsOrthographic ? delta.X * delta.X + delta.Y * delta.Y : delta.LengthSquared();

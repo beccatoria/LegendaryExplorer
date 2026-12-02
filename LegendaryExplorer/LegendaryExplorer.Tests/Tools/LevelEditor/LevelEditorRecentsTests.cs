@@ -81,9 +81,8 @@ public class LevelEditorRecentsTests
             editor.IsOrthographicView = true;
             editor.RenderContext.Camera.Position = new Vector3(44, 55, 66000);
             editor.RenderContext.Camera.OrthoWidth = 2400;
-            editor.UseVisibleSetOnly = true;
-            editor.RenderContext.Visibility.SetActorVisibility("CurrentView.pcc|7", false);
-            editor.RenderContext.Visibility.HasUserEditedVisibleSets = true;
+            editor.RenderDistance = 18000;
+            editor.RenderContext.GetCategoryState("Cameras").IsVisible = false;
             LevelEditorTestHost.Invoke(editor, "PersistCurrentRecentViewState");
             var saved = editor.RecentSets[0];
             Assert.AreEqual(11f, saved.Camera.X);
@@ -92,8 +91,8 @@ public class LevelEditorRecentsTests
             Assert.IsTrue(saved.ViewState.IsOrthographicView);
             Assert.AreEqual(66000f, saved.ViewState.CameraZ);
             Assert.AreEqual(2400f, saved.ViewState.CameraOrthoWidth);
-            Assert.IsTrue(saved.ViewState.UseVisibleSetOnly);
-            Assert.IsFalse(saved.ViewState.ActorVisibilityOverrides["CurrentView.pcc|7"]);
+            Assert.AreEqual(18000, saved.ViewState.RenderDistance);
+            Assert.IsFalse(saved.ViewState.CategoryVisibility["Cameras"]);
             Assert.AreEqual(new Vector3(11, 22, 33), saved.ViewState.PerspectiveCamera.Value.Position);
             editor.OpenFiles.Remove(current);
             return Task.CompletedTask;

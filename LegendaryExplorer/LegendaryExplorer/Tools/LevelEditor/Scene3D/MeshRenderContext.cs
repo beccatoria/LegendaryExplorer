@@ -294,7 +294,7 @@ public partial class MeshRenderContext : RenderContext
             if (PressedKeys.HasFlag(KeyStates.Q)) direction -= Vector3.UnitZ;
             if (PressedKeys.HasFlag(KeyStates.E)) direction += Vector3.UnitZ;
             if (PressedKeys.HasFlag(KeyStates.Shift)) modifiers |= ModifierKeys.Shift;
-            Vector3 target = direction * (CameraSpeed * CalculateCameraMovementSpeedMultiplier(modifiers, TurboCameraMovementEnabled, TurboCameraMovementMultiplier));
+            Vector3 target = direction * (CameraSpeed * CalculateCameraMovementSpeedMultiplier(modifiers));
 
             //UE3 steps dv/dt = Damping * (target - v) once a frame; this is its exact solution, so the easing doesn't depend on the frame rate
             float decay = MathF.Exp(-CameraVelocityDamping * timestep);

@@ -94,21 +94,13 @@ public partial class LevelEditorRenderContext : MeshRenderContext
     public readonly LightSprites LightSprites = new();
     public readonly HelperSprites HelperSprites = new();
     public ActorProxy SelectedActor { get; set; }
-    public const int MaxHelperMarkers = 4096;
-    public const float HelperDrawDistance = 50000;
-    private int helperMarkers;
-
-    // A single shared sprite batch; limit submitted helpers rather than issuing per-actor draw calls.
-    // The selected helper remains available even if the budget has been reached.
+    // Helpers share one sprite batch and the same category/distance controls as scene actors.
     internal bool TryDrawHelper(ActorProxy actor)
     {
         if (actor is DecalActorProxy && !IsActorSelected(actor) && !GetCategoryState("Effects helpers").IsVisible) return false;
         Vector3 position = actor.LocalToWorld.Translation;
         if (!IsActorVisible(actor) || !WorldToPixel(position, out var pixel)
             || pixel.X < -16 || pixel.Y < -16 || pixel.X > Width + 16 || pixel.Y > Height + 16) return false;
-        if (!IsActorSelected(actor) && (helperMarkers >= MaxHelperMarkers
-            || Vector3.DistanceSquared(position, Camera.Position) > HelperDrawDistance * HelperDrawDistance)) return false;
-        helperMarkers++;
         return true;
     }
 
@@ -328,20 +320,20 @@ public partial class LevelEditorRenderContext : MeshRenderContext
 
     public override bool IsActorVisible(ActorProxy actor)
     {
-        if (!PassesForkVisibility(actor)) return false;
-        if (!actor.HasSpatialRepresentation) return false;
-        if (IsActorSelected(actor)) return true;
-        if (actor is DecalActorProxy)
-            return GetCategoryState("Effects helpers").IsVisible || GetCategoryState("Decals").IsVisible;
-        //helpers are shown by category, whatever bHidden says (plain spline points are editor-only)
-        if (actor is EditorActorProxy or SplineActorProxy { IsLoft: false }) return GetCategoryState(actor.Category).IsVisible;
-        return GetCategoryState(actor.Category).IsVisible && (!actor.IsHidden || ShowHidden);
+        if (!PassesForkVisibility(actor) || !actor.HasSpatialRepresentation) return false;
+        bool categoryVisible = actor is DecalActorProxy
+            ? GetCategoryState("Effects helpers").IsVisible || GetCategoryState("Decals").IsVisible
+            : GetCategoryState(actor.Category).IsVisible;
+        if (!categoryVisible) return false;
+        // Editor helpers intentionally have game-hidden flags. Their category is the display control.
+        return actor is EditorActorProxy or BioStageActorProxy or SplineActorProxy { IsLoft: false }
+            || actor.IsVolume || IsActorSelected(actor) || !actor.IsHidden || ShowHidden;
     }
 
     public override bool IsComponentVisible(PrimitiveComponentProxy component)
-        => (component.Actor is null || PassesForkVisibility(component.Actor))
+        => (component.Actor is null || IsActorVisible(component.Actor))
             && (IsActorSelected(component.Actor)
-                || base.IsComponentVisible(component) && (!component.HiddenGame || ShowHidden));
+                || component.IsVisible && (component.Actor is BioStageActorProxy || !component.HiddenGame || ShowHidden || component.Actor?.IsVolume == true));
 
     private bool IsHitProxyVisible(IHitProxy hitProxy) => hitProxy switch
     {
@@ -732,7 +724,6 @@ public partial class LevelEditorRenderContext : MeshRenderContext
         TerrainSculpt?.Draw(this);
         WorldPrimitives.Render(this);
         Sprites.Render(this);
-        helperMarkers = 0;
         foreach (UIElement uiElem in DrawList_UI)
         {
             if (uiElem == TransformWidget && TransformWidget.Attach is { } actor && !IsActorVisible(actor)) continue;
@@ -804,7 +795,7 @@ public partial class LevelEditorRenderContext : MeshRenderContext
         SelectedActor = null;
         SelectedBioStageMarker = null;
         Selection.Clear();
-        Visibility.Reset();
+
         ClearLeftClickHistory();
         LightGizmo.Attach = null;
         SplineGizmo.Attach = null;

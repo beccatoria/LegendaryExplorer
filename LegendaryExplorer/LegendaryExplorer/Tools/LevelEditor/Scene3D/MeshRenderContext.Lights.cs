@@ -29,31 +29,6 @@ public partial class MeshRenderContext
     //replaced rather than modified, so it can be read without locking
     private SceneLight[] Lights = [];
     private int LightsVersion;
-    private SceneLight[] ContributingLights = [];
-    protected virtual bool IsLightContributing(SceneLight light) => true;
-
-    public void RefreshLightVisibility()
-    {
-        lock (LightsLock) RefreshContributingLights();
-    }
-
-    // Most frames leave membership unchanged. Avoid allocating a new snapshot for every mesh's light query.
-    private void RefreshContributingLights()
-    {
-        int index = 0;
-        bool changed = false;
-        foreach (var light in Lights)
-        {
-            if (!IsLightContributing(light)) continue;
-            if (index >= ContributingLights.Length || !ReferenceEquals(ContributingLights[index], light)) changed = true;
-            index++;
-        }
-        if (changed || index != ContributingLights.Length)
-        {
-            ContributingLights = Lights.Where(IsLightContributing).ToArray();
-            LightsVersion++;
-        }
-    }
     //replaced under LightsLock rather than modified, like Lights
     private LightAssignmentHistory assignmentHistory = LightAssignmentHistory.Empty;
     internal LightAssignmentHistory AssignmentHistory => Volatile.Read(ref assignmentHistory);
@@ -144,9 +119,8 @@ public partial class MeshRenderContext
     {
         lock (LightsLock)
         {
-            RefreshContributingLights();
             version = LightsVersion;
-            return ContributingLights;
+            return Lights;
         }
     }
 

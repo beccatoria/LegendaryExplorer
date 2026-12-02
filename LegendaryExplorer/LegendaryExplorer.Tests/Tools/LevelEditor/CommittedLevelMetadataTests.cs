@@ -27,8 +27,8 @@ public class CommittedLevelMetadataTests
         using var file = new OpenLevelFile(null, fixture.Package, fixture.Level);
         var actor = new TransformActor(fixture.Context, fixture.Actor) { OwningFile = file };
         file.Actors.Add(actor);
-        fixture.Context.RenderContext.UseVisibleSetOnly = true;
-        Assert.IsFalse(fixture.Context.RenderContext.IsActorVisible(actor), "An empty Visible Set hides this actor in the preview.");
+        fixture.Context.RenderContext.GetCategoryState(actor.Category).IsVisible = false;
+        Assert.IsFalse(fixture.Context.RenderContext.IsActorVisible(actor), "The category eye hides this actor in the preview.");
 
         actor.Location = Vector3.Zero;
         ActorCommit.Commit([file]);

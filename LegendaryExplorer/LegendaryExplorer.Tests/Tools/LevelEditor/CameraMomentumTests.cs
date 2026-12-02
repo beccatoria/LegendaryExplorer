@@ -71,13 +71,12 @@ public class CameraMomentumTests
     }
 
     [TestMethod]
-    public void MomentumTarget_RetainsControlSlowShiftFastAndTurbo()
+    public void MomentumTarget_RetainsControlSlowAndShiftFast()
     {
-        static float Distance(ModifierKeys modifiers, bool turbo = false)
+        static float Distance(ModifierKeys modifiers)
         {
             var context = CreateContext();
             using var cache = context.PackageCache;
-            context.TurboCameraMovementEnabled = turbo;
             context.KeyDown(Key.W);
             context.UpdateCameraMovement(1f, modifiers);
             return context.Camera.Position.Length();
@@ -86,18 +85,17 @@ public class CameraMomentumTests
         float normal = Distance(ModifierKeys.None);
         Assert.AreEqual(normal * 0.25f, Distance(ModifierKeys.Control), 0.001f);
         Assert.AreEqual(normal * 10, Distance(ModifierKeys.Shift), 0.01f);
-        Assert.AreEqual(normal * 100, Distance(ModifierKeys.Control | ModifierKeys.Shift, true), 0.1f);
+        Assert.AreEqual(normal * 10, Distance(ModifierKeys.Control | ModifierKeys.Shift), 0.1f);
     }
 
     [TestMethod]
-    [DataRow(ModifierKeys.Control, false, 25f)]
-    [DataRow(ModifierKeys.Shift, false, 1000f)]
-    [DataRow(ModifierKeys.Control | ModifierKeys.Shift, true, 10000f)]
-    public void ScrollMovement_UsesTheSameSpeedModifiers(ModifierKeys modifiers, bool turbo, float distance)
+    [DataRow(ModifierKeys.Control, 25f)]
+    [DataRow(ModifierKeys.Shift, 1000f)]
+    [DataRow(ModifierKeys.Control | ModifierKeys.Shift, 1000f)]
+    public void ScrollMovement_UsesTheSameSpeedModifiers(ModifierKeys modifiers, float distance)
     {
         var context = CreateContext();
         using var cache = context.PackageCache;
-        context.TurboCameraMovementEnabled = turbo;
         context.MouseScroll(120, modifiers);
         Assert.AreEqual(distance, context.Camera.Position.Length(), 0.001f);
     }

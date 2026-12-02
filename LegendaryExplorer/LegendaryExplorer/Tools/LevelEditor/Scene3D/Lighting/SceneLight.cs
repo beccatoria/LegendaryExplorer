@@ -29,18 +29,6 @@ public sealed class SceneLight
 {
     public SceneLightType Type { get; }
     public ExportEntry Export { get; }
-    private string visibilityKey;
-    public string VisibilityKey
-    {
-        get
-        {
-            if (visibilityKey is not null) return visibilityKey;
-            // Standalone lights are selected and hidden by their actor; collection members have their own outliner entries.
-            var visible = Export.Parent is ExportEntry parent && parent.IsA("Light") ? parent : Export;
-            return visibilityKey ??= EditorVisibilityState.GetActorKey(visible.FileRef.FilePath, visible.UIndex);
-        }
-    }
-
     /// <summary>
     /// Identifies the light in shadow maps
     /// </summary>
@@ -400,10 +388,9 @@ public sealed class SceneLight
     /// </summary>
     /// <param name="values">All of the component's values (it inherits none), which are modified</param>
     internal static SceneLight CreateDraft(ExportEntry standIn, SceneLightType type, PropertyCollection values, string ownerClass, PackageCache packageCache,
-        Matrix4x4 ownerTransform, IReadOnlyList<Property> overrides, string visibilityKey = null)
+        Matrix4x4 ownerTransform, IReadOnlyList<Property> overrides)
     {
         var light = Create(standIn, type, values, ownerClass, packageCache, ownerTransform, overrides);
-        if (light is not null) light.visibilityKey = visibilityKey;
         return light;
     }
 

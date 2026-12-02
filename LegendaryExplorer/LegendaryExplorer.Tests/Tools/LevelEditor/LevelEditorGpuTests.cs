@@ -32,9 +32,9 @@ public class LevelEditorGpuTests
     [TestCategory("GPU")]
     public async Task FreighterGpu_LoadRenderUpdateReloadAndCancelReleaseSceneResources()
     {
-        string directory = Environment.GetEnvironmentVariable("LEX_VISIBLE_SETS_TEST_DIRECTORY");
+        string directory = Environment.GetEnvironmentVariable("LEX_LEVEL_EDITOR_TEST_DIRECTORY");
         if (Environment.GetEnvironmentVariable("LEX_LEVEL_EDITOR_GPU") != "1" || string.IsNullOrWhiteSpace(directory))
-            Assert.Inconclusive("Set LEX_LEVEL_EDITOR_GPU=1 and LEX_VISIBLE_SETS_TEST_DIRECTORY for the opt-in hardware test.");
+            Assert.Inconclusive("Set LEX_LEVEL_EDITOR_GPU=1 and LEX_LEVEL_EDITOR_TEST_DIRECTORY for the opt-in hardware test.");
         directory = Path.GetFullPath(directory);
         string freighter = Path.Combine(directory, "BioD_Freighter.pcc");
         string cargo = Path.Combine(directory, "BioD_Freighter_CargoBay.pcc");
@@ -73,12 +73,11 @@ public class LevelEditorGpuTests
 
             await LevelEditorTestHost.AddLevel(editor, freighter);
             Assert.HasCount(2, editor.OpenFiles);
-            editor.ObjectRenderMode = ObjectRenderMode.VisibleSetOnly;
-            LevelEditorTestHost.Invoke(editor, "ShowAllMeshes");
+            editor.ObjectRenderMode = ObjectRenderMode.Full;
             editor.IsOrthographicView = true;
             context.Camera.Position = new Vector3(-50.293232f, 6543.474f, 40000);
             context.Camera.OrthoWidth = 9606.514f;
-            editor.VisibleSetDistance = 5000;
+            editor.RenderDistance = 0;
             for (int i = 0; i < 5; i++) { context.Update(1f / 60); context.Render(); }
             long started = Stopwatch.GetTimestamp();
             for (int i = 0; i < 8; i++) { context.Update(1f / 60); context.Render(); }
@@ -98,8 +97,10 @@ public class LevelEditorGpuTests
             var file = editor.OpenFiles.Single(f => string.Equals(f.FilePath, freighter, StringComparison.OrdinalIgnoreCase));
             var mesh = file.Actors.First(a => a.Export.ClassName == "StaticMeshActor" && context.IsActorVisible(a)
                 && file.Lighting?.IsAffectedBy(file.Package, new HashSet<int> { a.Export.UIndex }) != true);
-            context.Visibility.SetActorVisibility(mesh.VisibilityKey, false);
-            context.RefreshLightVisibility();
+            editor.SelectedActor = mesh;
+            editor.ToggleSelectedActorVisibilityCommand.Execute(null);
+            Assert.IsTrue(context.GetCategoryState(mesh.Category).IsVisible);
+            Assert.IsFalse(context.IsActorVisible(mesh), "A selected mesh must still disappear when individually hidden.");
             context.GetLights(out int beforeUpdate);
             Assert.IsFalse(file.Lighting?.IsAffectedBy(file.Package, new HashSet<int> { mesh.Export.UIndex }) == true);
             file.HandleUpdate([new(PackageChange.ExportData, mesh.Export.UIndex)]);

@@ -55,10 +55,10 @@ public class EditorSelectionStateTests
     public void IsSelected_MatchesStableActorIdentityAfterProxyReplacement()
     {
         var state = new EditorSelectionState();
-        state.SetSelection([EditorVisibilityState.GetActorKey(@"D:\Levels\Test.pcc", 1)], null);
+        state.SetSelection([@"D:\Levels\Test.pcc|1"], null);
 
-        Assert.IsTrue(state.IsSelected(EditorVisibilityState.GetActorKey(@"d:\levels\test.PCC", 1)));
-        Assert.IsFalse(state.IsSelected(EditorVisibilityState.GetActorKey(@"D:\Levels\Other.pcc", 1)));
+        Assert.IsTrue(state.IsSelected(@"d:\levels\test.PCC|1"));
+        Assert.IsFalse(state.IsSelected(@"D:\Levels\Other.pcc|1"));
     }
 
     [TestMethod]

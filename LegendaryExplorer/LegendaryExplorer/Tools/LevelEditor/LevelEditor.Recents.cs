@@ -109,31 +109,14 @@ public class RecentViewState
     public bool UseLocalCoordsForWidget { get; set; } = true;
 
     public ObjectRenderMode ObjectRenderMode { get; set; } = ObjectRenderMode.Full;
-    public bool UseVisibleSetOnly { get; set; }
-    public bool HasUserEditedVisibleSets { get; set; }
-    public int VisibleSetDistance { get; set; } = 5000;
-    public List<string> VisibleActorKeys { get; set; } = [];
-    public List<string> HiddenActorClasses { get; set; }
-    public List<string> VisibleActorClasses { get; set; }
-    public Dictionary<string, bool> ActorVisibilityOverrides { get; set; }
-    public bool DefaultClassVisibility { get; set; } = true;
 
-    public bool ShowLights { get; set; } = true;
-    public int LightRenderDistance { get; set; } = 1000;
-    public bool ShowVolumes { get; set; }
-    public bool ShowVolumetrics { get; set; }
     public bool OutlineSelectedVolumetrics { get; set; } = true;
     public bool TintVolumetricPreview { get; set; }
-    public bool ShowEmitters { get; set; }
-    public bool ShowLocationActors { get; set; }
-    public bool ShowSoundPositions { get; set; }
-    public bool ShowCinematicActors { get; set; }
-    public bool ShowDecalActors { get; set; }
     public bool ShowStageNodes { get; set; } = true;
     public bool ShowStageCameras { get; set; } = true;
     public bool ShowCollision { get; set; }
-    public bool TurboCameraMovementEnabled { get; set; }
-    public int TurboCameraMovementMultiplier { get; set; } = 10;
+    public int RenderDistance { get; set; }
+    public Dictionary<string, bool> CategoryVisibility { get; set; }
 
     public void CaptureCamera(SceneCamera camera)
     {
@@ -188,7 +171,6 @@ public partial class LevelEditor
                 if (set is null) continue;
                 set.FilePaths ??= [];
                 set.ReadOnlyFilePaths ??= [];
-                if (set.ViewState is not null) set.ViewState.VisibleActorKeys ??= [];
                 set.FilePaths.RemoveAll(p => !File.Exists(p));
                 if (set.FilePaths.Count > 0)
                     RecentSets.Add(set);
@@ -307,30 +289,13 @@ public partial class LevelEditor
             UseLightMaps = UseLightMaps,
             UseLocalCoordsForWidget = UseLocalCoordsForWidget,
             ObjectRenderMode = ObjectRenderMode,
-            UseVisibleSetOnly = UseVisibleSetOnly,
-            HasUserEditedVisibleSets = _hasUserEditedVisibleSets,
-            VisibleSetDistance = VisibleSetDistance,
-            VisibleActorKeys = _visibleActorSet.ToList(),
-            HiddenActorClasses = _explicitlyHiddenVisibleSetClasses.ToList(),
-            VisibleActorClasses = RenderContext.Visibility.VisibleActorClasses.ToList(),
-            ActorVisibilityOverrides = new Dictionary<string, bool>(RenderContext.Visibility.ActorVisibilityOverrides),
-            DefaultClassVisibility = RenderContext.Visibility.DefaultClassVisibility,
-            ShowLights = ShowLights,
-            LightRenderDistance = LightRenderDistance,
-            ShowVolumes = ShowVolumes,
-            ShowVolumetrics = ShowVolumetrics,
             OutlineSelectedVolumetrics = OutlineSelectedVolumetrics,
             TintVolumetricPreview = TintVolumetricPreview,
-            ShowEmitters = ShowEmitters,
-            ShowLocationActors = ShowLocationActors,
-            ShowSoundPositions = ShowSoundPositions,
-            ShowCinematicActors = ShowCinematicActors,
-            ShowDecalActors = ShowDecalActors,
             ShowStageNodes = ShowStageNodes,
             ShowStageCameras = ShowStageCameras,
             ShowCollision = ShowCollision,
-            TurboCameraMovementEnabled = TurboCameraMovementEnabled,
-            TurboCameraMovementMultiplier = TurboCameraMovementMultiplier
+            RenderDistance = RenderDistance,
+            CategoryVisibility = RenderContext.CaptureCategoryVisibility()
         };
         state.CaptureCamera(RenderContext.Camera);
         return state;
@@ -338,85 +303,26 @@ public partial class LevelEditor
 
     private void ApplyViewState(RecentViewState viewState)
     {
-        if (viewState is null)
-        {
-            return;
-        }
-
-        bool wasSuppressed = _suppressDisplayFilterVisibleSetSync;
-        _suppressDisplayFilterVisibleSetSync = true;
-        try
-        {
-            RenderContext.UseGameShaders = viewState.UseGameShaders;
-            LightingMode = viewState.LightingMode;
-            UseDynamicLighting = viewState.UseDynamicLighting;
-            UseLightMaps = viewState.UseLightMaps;
-            UseLocalCoordsForWidget = viewState.UseLocalCoordsForWidget;
-            ShowLights = viewState.ShowLights;
-            LightRenderDistance = viewState.LightRenderDistance;
-            ShowVolumes = viewState.ShowVolumes;
-            ShowVolumetrics = viewState.ShowVolumetrics;
-            OutlineSelectedVolumetrics = viewState.OutlineSelectedVolumetrics;
-            TintVolumetricPreview = viewState.TintVolumetricPreview;
-            ShowEmitters = viewState.ShowEmitters;
-            ShowLocationActors = viewState.ShowLocationActors;
-            ShowSoundPositions = viewState.ShowSoundPositions;
-            ShowCinematicActors = viewState.ShowCinematicActors;
-            ShowDecalActors = viewState.ShowDecalActors;
-            ShowStageNodes = viewState.ShowStageNodes;
-            ShowStageCameras = viewState.ShowStageCameras;
-            ShowCollision = viewState.ShowCollision;
-            TurboCameraMovementEnabled = viewState.TurboCameraMovementEnabled;
-            TurboCameraMovementMultiplier = viewState.TurboCameraMovementMultiplier <= 0 ? 10 : viewState.TurboCameraMovementMultiplier;
-
-            VisibleSetDistance = viewState.VisibleSetDistance;
-            var visibility = RenderContext.Visibility;
-            visibility.Reset();
-            if (viewState.HiddenActorClasses is { Count: > 0 })
-            {
-                _explicitlyHiddenVisibleSetClasses.UnionWith(viewState.HiddenActorClasses);
-            }
-            if (viewState.ActorVisibilityOverrides is not null)
-            {
-                visibility.DefaultClassVisibility = viewState.DefaultClassVisibility;
-                visibility.VisibleActorClasses.UnionWith(viewState.VisibleActorClasses ?? []);
-                foreach (var pair in viewState.ActorVisibilityOverrides)
-                    visibility.ActorVisibilityOverrides[pair.Key] = pair.Value;
-            }
-            else if (viewState.HasUserEditedVisibleSets)
-            {
-                // Old saves stored only flattened membership. Preserve that selection until the
-                // user deliberately changes a class (Add All also clears these legacy overrides).
-                visibility.DefaultClassVisibility = false;
-                var savedKeys = new HashSet<string>(viewState.VisibleActorKeys ?? [], StringComparer.OrdinalIgnoreCase);
-                foreach (var actor in Actors.Where(actor => savedKeys.Contains(GetActorVisibilityKey(actor))))
-                {
-                    string group = GetVisibleSetGroup(actor);
-                    if (!_explicitlyHiddenVisibleSetClasses.Contains(group)) visibility.SetClassVisibility(group, true);
-                }
-                foreach (var actor in Actors)
-                {
-                    string key = GetActorVisibilityKey(actor);
-                    bool visible = savedKeys.Contains(key);
-                    if (visible != visibility.IsClassVisible(GetVisibleSetGroup(actor))) visibility.SetActorVisibility(key, visible);
-                }
-            }
-            RegisterVisibleSetActors(Actors);
-            _hasUserEditedVisibleSets = viewState.HasUserEditedVisibleSets;
-
-            ObjectRenderMode = viewState.ObjectRenderMode;
-            UseVisibleSetOnly = viewState.UseVisibleSetOnly;
-
-            IsOrthographicView = viewState.IsOrthographicView;
-            viewState.RestoreCamera(RenderContext.Camera);
-            RenderContext.ResetCameraMomentum();
-            if (RenderContext.Camera.IsOrthographic) UpdateOrthoDepthRange();
-            OnPropertyChanged(nameof(TopDownClipHeight));
-        }
-        finally
-        {
-            _suppressDisplayFilterVisibleSetSync = wasSuppressed;
-        }
+        if (viewState is null) return;
+        RenderContext.UseGameShaders = viewState.UseGameShaders;
+        LightingMode = viewState.LightingMode;
+        UseDynamicLighting = viewState.UseDynamicLighting;
+        UseLightMaps = viewState.UseLightMaps;
+        UseLocalCoordsForWidget = viewState.UseLocalCoordsForWidget;
+        OutlineSelectedVolumetrics = viewState.OutlineSelectedVolumetrics;
+        TintVolumetricPreview = viewState.TintVolumetricPreview;
+        ShowStageNodes = viewState.ShowStageNodes;
+        ShowStageCameras = viewState.ShowStageCameras;
+        ShowCollision = viewState.ShowCollision;
+        RenderDistance = viewState.RenderDistance;
+        RenderContext.RestoreCategoryVisibility(viewState.CategoryVisibility);
+        // Old numeric Visible Set Only (3) is ignored. Old saved filters must not hide actors.
+        ObjectRenderMode = Enum.IsDefined(viewState.ObjectRenderMode) ? viewState.ObjectRenderMode : ObjectRenderMode.Full;
+        IsOrthographicView = viewState.IsOrthographicView;
+        viewState.RestoreCamera(RenderContext.Camera);
+        RenderContext.ResetCameraMomentum();
+        if (RenderContext.Camera.IsOrthographic) UpdateOrthoDepthRange();
+        OnPropertyChanged(nameof(TopDownClipHeight));
     }
 
     private void RefreshRecentsMenu()

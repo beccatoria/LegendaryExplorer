@@ -429,7 +429,7 @@ public partial class LevelEditor
             if (actor == SelectedActor) SelectedActor = null;
             //(the copy's undo steps are orphaned with it)
             if (actor.IsDraft) RenderContext.Registry.Discard(actor.Id);
-            RemoveActor(actor, preserveVisibility: false);
+            RemoveActor(actor);
         }
         foreach (var copy in goneUndone)
         {
@@ -495,7 +495,6 @@ public partial class LevelEditor
         var sorted = actors.OrderBy(a => a.SortIndex).ToList();
         file.Actors.AddRange(sorted);
         Actors.AddRange(sorted);
-        RegisterVisibleSetActors(sorted);
         RenderContext.LoadActors(sorted);
 
         if (reselectUIndex is not 0)

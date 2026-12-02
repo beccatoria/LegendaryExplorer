@@ -17,14 +17,6 @@ public partial class ActorPreviewControl : ExportLoaderControl, IActorEditorCont
     public LevelEditorRenderContext RenderContext { get; } = new(readOnly: true)
     {
         LightingMode = ViewportLightingMode.Neutral,
-        ShowLights = true,
-        ShowVolumes = true,
-        ShowVolumetrics = true,
-        ShowEmitters = true,
-        ShowLocationActors = true,
-        ShowSoundPositions = true,
-        ShowCinematicActors = true,
-        ShowDecalActors = true,
         ShowStageNodes = true,
         ShowStageCameras = true
     };

@@ -85,67 +85,41 @@ public class ComponentTransformTests
     }
 
     [TestMethod]
-    public void ActorDisplayEligibility_UsesMembershipDistanceAndObjectMode()
+    public void RenderDistance_AppliesToSelectedActorsAndZeroMeansUnlimited()
     {
-        using var package = MEPackageHandler.CreateMemoryEmptyPackage("VisibilityPolicy.pcc", MEGame.LE3);
-        var export = CreateExport(package, null, "Actor", "Actor", []);
-        using var actor = new TestActor(export);
-        Assert.AreSame(actor.VisibilityKey, actor.VisibilityKey);
-        var context = new LevelEditorRenderContext { UseVisibleSetOnly = true, VisibleSetDistance = 10 };
+        using var package = MEPackageHandler.CreateMemoryEmptyPackage("Distance.pcc", MEGame.LE3);
+        using var actor = new TestActor(CreateExport(package, null, "Actor", "Actor", []));
+        var context = actor.Editor.RenderContext;
+        using var cache = context.PackageCache;
+        context.RenderDistance = 10;
         context.Camera.Position = Vector3.Zero;
-        Assert.IsFalse(context.IsActorVisible(actor));
-
-        context.Visibility.VisibleActorKeys.Add(EditorVisibilityState.GetActorKey(package.FilePath, export.UIndex));
+        actor.Location = new Vector3(10, 0, 0);
         Assert.IsTrue(context.IsActorVisible(actor));
         actor.Location = new Vector3(11, 0, 0);
+        context.SelectedActor = actor;
         Assert.IsFalse(context.IsActorVisible(actor));
-
-        context.UseVisibleSetOnly = false;
+        context.RenderDistance = 0;
         Assert.IsTrue(context.IsActorVisible(actor));
+        context.GetCategoryState(actor.Category).IsVisible = false;
+        Assert.IsFalse(context.IsActorVisible(actor), "Selection must not bypass the category eye.");
+        context.GetCategoryState(actor.Category).IsVisible = true;
         context.HideOrdinaryMeshes = true;
         Assert.IsFalse(context.IsActorVisible(actor));
     }
 
     [TestMethod]
-    public void ActorVisibility_RepeatedModeChangesRetainSelectiveMembershipInTopDownView()
+    public void TopDownRenderDistance_UsesHorizontalDistance()
     {
-        using var package = MEPackageHandler.CreateMemoryEmptyPackage("VisibilityModes.pcc", MEGame.LE2);
-        using var first = new TestActor(CreateExport(package, null, "First", "Actor", []));
-        using var second = new TestActor(CreateExport(package, null, "Second", "Actor", []));
-        var context = new LevelEditorRenderContext { VisibleSetDistance = 5000 };
-        context.Camera.IsOrthographic = true;
+        using var package = MEPackageHandler.CreateMemoryEmptyPackage("TopDown.pcc", MEGame.LE2);
+        using var actor = new TestActor(CreateExport(package, null, "Actor", "Actor", []));
+        var context = actor.Editor.RenderContext;
+        using var cache = context.PackageCache;
+        context.RenderDistance = 5000;
         context.Camera.Position = new Vector3(0, 0, 40000);
-        context.Visibility.RegisterActor(first.VisibilityKey, "Actor");
-        context.Visibility.SetActorVisibility(second.VisibilityKey, false);
-        for (int i = 0; i < 10; i++)
-        {
-            context.UseVisibleSetOnly = false;
-            Assert.IsTrue(context.IsActorVisible(first));
-            Assert.IsTrue(context.IsActorVisible(second));
-            context.UseVisibleSetOnly = true;
-            Assert.IsTrue(context.IsActorVisible(first));
-            Assert.IsFalse(context.IsActorVisible(second));
-        }
-        context.Visibility.VisibleActorKeys.Clear();
-        Assert.IsFalse(context.IsActorVisible(first));
-        context.Visibility.RegisterActor(first.VisibilityKey, "Actor");
-        Assert.IsTrue(context.IsActorVisible(first));
-        Assert.IsFalse(context.IsActorVisible(second));
-    }
-
-    [TestMethod]
-    public void LightMarkerEligibility_UsesGlobalToggleAndDistance()
-    {
-        using var package = MEPackageHandler.CreateMemoryEmptyPackage("VisibilityPolicy.pcc", MEGame.LE3);
-        var export = CreateExport(package, null, "Light", "Actor", []);
-        using var actor = new TestLightActor(export);
-        var context = new LevelEditorRenderContext { ShowLights = true, LightRenderDistance = 10, HideOrdinaryMeshes = true };
-        context.Camera.Position = Vector3.Zero;
-        Assert.IsTrue(context.IsActorVisible(actor));
-        context.ShowLights = false;
         Assert.IsFalse(context.IsActorVisible(actor));
-        context.ShowLights = true;
-        actor.Location = new Vector3(11, 0, 0);
+        context.Camera.IsOrthographic = true;
+        Assert.IsTrue(context.IsActorVisible(actor));
+        actor.Location = new Vector3(5001, 0, 0);
         Assert.IsFalse(context.IsActorVisible(actor));
     }
 
@@ -165,14 +139,6 @@ public class ComponentTransformTests
     }
 
     private sealed class TestActor(ExportEntry export) : ActorProxy(new TestContextForActor(), export);
-
-    private sealed class TestLightActor : ActorProxy
-    {
-        public TestLightActor(ExportEntry export) : base(new TestContextForActor(), export)
-        {
-            IsLight = true;
-        }
-    }
 
     private sealed class TestContextForActor : IActorEditorContext
     {

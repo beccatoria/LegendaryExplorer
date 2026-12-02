@@ -169,7 +169,7 @@ public partial class MeshRenderContext
         else if (Camera.FirstPerson)
         {
             float notches = delta / (float)Mouse.MouseWheelDeltaForOneLine;
-            float speed = CameraSpeed * CalculateCameraMovementSpeedMultiplier(modifiers, TurboCameraMovementEnabled, TurboCameraMovementMultiplier);
+            float speed = CameraSpeed * CalculateCameraMovementSpeedMultiplier(modifiers);
             Camera.Position += Camera.CameraForward * (speed * ScrollNotchSeconds * notches);
         }
         else

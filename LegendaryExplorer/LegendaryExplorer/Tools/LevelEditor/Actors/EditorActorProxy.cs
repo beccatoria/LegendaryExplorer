@@ -80,9 +80,9 @@ public class EditorActorProxy : ActorProxy
             ancestor is not null && dependencies.Add(ancestor);
             ancestor = EffectiveLightingProperties.Resolve(ancestor.Archetype, context.PackageCache)) { }
         var position = Properties.GetProp<StructProperty>("Location");
-        if (position is not null)
+        if (position is not null || info.Category != "Unsupported")
         {
-            location = CommonStructs.GetVector3(position);
+            location = position is null ? Vector3.Zero : CommonStructs.GetVector3(position);
             hasPosition = float.IsFinite(location.X) && float.IsFinite(location.Y) && float.IsFinite(location.Z);
             if (Properties.GetProp<StructProperty>("Rotation") is { } r) rotation = CommonStructs.GetRotator(r);
             if (Properties.GetProp<StructProperty>("DrawScale3D") is { } s) drawScale3D = CommonStructs.GetVector3(s);

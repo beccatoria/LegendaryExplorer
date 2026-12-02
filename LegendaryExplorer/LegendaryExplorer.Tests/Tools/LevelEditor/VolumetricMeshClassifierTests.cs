@@ -44,10 +44,10 @@ public class VolumetricMeshClassifierTests
     public void TintPreview_DefaultsToNormal_AndRemainsIndependentOfVisibility()
     {
         Assert.IsFalse(JsonConvert.DeserializeObject<RecentViewState>("{}").TintVolumetricPreview);
-        var state = new RecentViewState { TintVolumetricPreview = true, ShowVolumetrics = false };
+        var state = new RecentViewState { TintVolumetricPreview = true, CategoryVisibility = new() { ["Volumetrics"] = false } };
         var restored = JsonConvert.DeserializeObject<RecentViewState>(JsonConvert.SerializeObject(state));
         Assert.IsTrue(restored.TintVolumetricPreview);
-        Assert.IsFalse(restored.ShowVolumetrics);
+        Assert.IsFalse(restored.CategoryVisibility["Volumetrics"]);
         Assert.IsTrue(restored.OutlineSelectedVolumetrics);
     }
 }

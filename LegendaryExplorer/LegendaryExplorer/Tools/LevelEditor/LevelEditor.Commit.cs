@@ -198,10 +198,11 @@ public partial class LevelEditor
             var linkedStages = files.SelectMany(f => f.Actors).OfType<BioStageActorProxy>()
                 .Where(stage => stage.StageMarkersPackage is { } package && package != stage.Package)
                 .Select(stage => (stage.OwningFile, Target: OpenFiles.Single(f => f.Package == stage.StageMarkersPackage))).ToList();
-            var actorKeysBeforeCommit = Actors.ToDictionary(actor => actor, actor => actor.VisibilityKey);
             var selectionBeforeCommit = MeshExportsList.SelectedItems.OfType<ActorProxy>().ToList();
             var primaryBeforeCommit = SelectedActor;
             var groupBeforeCommit = ActiveTransformGroup;
+            var visibilityBeforeCommit = Actors.Concat(pendingDeletionActors.Where(actor => files.Contains(actor.OwningFile)))
+                .Distinct().ToDictionary(actor => actor, actor => actor.IndividualVisibilityKey);
             var replacements = new Dictionary<ActorProxy, ActorProxy>();
             Mouse.OverrideCursor = Cursors.Wait;
             try { ActorCommit.Commit(OpenFiles.Where(files.Contains).ToList(), migration.Apply, migration.Moves.Select(m => (ActorProxy)m.Actor).ToHashSet(), sources); }
@@ -212,7 +213,6 @@ public partial class LevelEditor
                 MessageBox.Show(this, $"Nothing was committed: {failure.Message}", "Commit Changes");
                 return false;
             }
-            foreach (var (actor, key) in actorKeysBeforeCommit) RemapActorVisibility(key, actor);
             foreach (var (owner, target) in linkedStages) RegisterLinkedFileEdits(owner, target);
             var selectedMove = migration.Moves.FirstOrDefault(m => m.Actor == SelectedActor);
             foreach (var move in migration.Moves)
@@ -227,11 +227,11 @@ public partial class LevelEditor
                 var actor = ActorProxy.Create(this, move.Destination.GetUExport(move.ActorIndex));
                 actor.OwningFile = OpenFiles.Single(f => f.Package == move.Destination);
                 AddActor(actor);
-                RemapActorVisibility(actorKeysBeforeCommit[move.Actor], actor);
                 replacements[move.Actor] = actor;
                 if (move == selectedMove) SelectedActor = actor;
             }
             RestoreCommitSelection(groupBeforeCommit, selectionBeforeCommit, primaryBeforeCommit, replacements);
+            RemapIndividualVisibility(visibilityBeforeCommit, replacements);
         }
         UpdateGlobalDirtyState();
         //(undone pastes go with the history, which releases their copied actors. A committed paste's view still has its copied actor until it's drawn from

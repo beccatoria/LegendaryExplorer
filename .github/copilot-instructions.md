@@ -5,7 +5,7 @@
 - Use simple, non-technical language to ensure clarity, as the user is a beginner and prefers simple, clear guidance.
 - Provide visible progress signals and anti-stall execution safeguards; implement short bounded runs with frequent status updates when commands may hang.
 - Preserve the customized Level Editor workflow and the Dialogue Editor workflow when both editors are open.
-- Track implementation progress and validation in a repository master document for the Level Editor upstream integration; separate automated completion from user visual validation, and advise when a model handoff would be useful without assuming model superiority.
+- Keep validation separate from user visual checks. Do not create project trackers; the user requested their removal.
 - Execute steps immediately after stating that a step will start; avoid announcing starts without performing the step.
 - Perform all work on the user's fork/branch (becca-LEX) and not on scott-LEX; use scott-LEX only as an optional reference source without aiming to port all features.
 - Clearly state when planning is complete and explicitly instruct when to switch agents (e.g., Sol planning -> Codex implementation) to avoid ambiguity.
@@ -14,5 +14,6 @@
 
 ## Level Editor Guidelines
 - The user has chosen the upstream's redesigned Level Editor layout with their custom tools restored; provide a guide to tool locations.
-- Light visibility policy: with light-marker display enabled, individually hiding a light hides its real-time contribution; disabling global light-marker display leaves all level lights contributing (individual hides retained for re-enabling markers). Baked lightmap contributions are distinct.
+- Category eyes control actor and helper display. Render distance controls preview display only; light-marker visibility does not disable level lighting. Visible Sets and the separate turbo multiplier have been removed at the user's request; use upstream camera momentum and Shift boost.
+- Preserve Ctrl+Shift+V for individual actor hiding and the View menu action to show all individually hidden actors. These editor-only hides persist per level file, independently of Visible Sets, categories and recent file combinations.
 - When requesting human testing/functional checks, provide them in plain real-world language rather than coding language.

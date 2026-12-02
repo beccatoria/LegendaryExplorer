@@ -20,14 +20,12 @@ public class LevelLightPreviewTests
     public static void Initialize(TestContext _) => LegendaryExplorerCoreLib.InitLib(TaskScheduler.Default);
 
     [TestMethod]
-    public void PendingLightEdits_PreviewWithoutWritingExportsAndKeepHiddenLightsHidden()
+    public void PendingLightEdits_PreviewWithoutWritingExports()
     {
         using var fixture = new Fixture(3);
-        fixture.Context.Visibility.SetActorVisibility(fixture.Actors[1].VisibilityKey, false);
-        fixture.Context.RefreshLightVisibility();
         var originals = fixture.File.Lights.ToArray();
         foreach (var actor in fixture.Actors) actor.Light.Brightness = 4;
-        Assert.HasCount(2, fixture.Context.GetLights(out _));
+        Assert.HasCount(3, fixture.Context.GetLights(out _));
         for (int i = 0; i < fixture.Actors.Count; i++)
         {
             var actor = fixture.Actors[i];
@@ -36,12 +34,6 @@ public class LevelLightPreviewTests
             Assert.AreEqual(2f, actor.Light.Component.GetProperty<FloatProperty>("Brightness").Value);
             Assert.IsTrue(actor.IsDirty);
         }
-        fixture.Context.ShowLights = false;
-        fixture.Context.RefreshLightVisibility();
-        Assert.HasCount(3, fixture.Context.GetLights(out _));
-        fixture.Context.ShowLights = true;
-        fixture.Context.RefreshLightVisibility();
-        Assert.HasCount(2, fixture.Context.GetLights(out _));
     }
 
     [TestMethod]
@@ -153,7 +145,7 @@ public class LevelLightPreviewTests
         private readonly IMEPackage package = MEPackageHandler.CreateMemoryEmptyPackage("LightFrames.pcc", MEGame.LE2);
         public List<LightActorProxy> Actors { get; } = [];
         public OpenLevelFile File { get; }
-        public LevelEditorRenderContext Context { get; } = new() { ShowLights = true, UseVisibleSetOnly = true };
+        public LevelEditorRenderContext Context { get; } = new();
         public LevelEditorRenderContext RenderContext => Context;
         public bool IsApplyingUndoRedo => true;
 
@@ -172,7 +164,6 @@ public class LevelLightPreviewTests
                 Actors.Add(actor);
                 File.Actors.Add(actor);
                 level.Actors.Add(actorExport.UIndex);
-                Context.Visibility.SetActorVisibility(actor.VisibilityKey, true);
             }
             levelExport.WriteBinary(level);
             File.ReloadLights(levelExport.GetBinaryData<Level>(), Context);

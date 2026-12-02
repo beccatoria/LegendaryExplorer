@@ -157,7 +157,6 @@ public partial class LevelEditor
             OpenFiles.Add(openFile);
             HasAnyFileOpen = true;
             Actors.AddRange(sorted);
-            RegisterVisibleSetActors(sorted);
             RenderContext.LoadActors(sorted);
             published = true;
             loadResources.Commit();
@@ -197,7 +196,6 @@ public partial class LevelEditor
                     {
                         Actors.Remove(actor);
                         RenderContext.RemoveActor(actor);
-                        RenderContext.Visibility.ForgetActor(actor.VisibilityKey);
                         actor.Dispose();
                     }
                 OpenFiles.Remove(openFile);
@@ -360,7 +358,6 @@ public partial class LevelEditor
         {
             Actors.Remove(actor);
             RenderContext.RemoveActor(actor);
-            RenderContext.Visibility.ForgetActor(actor.VisibilityKey);
             actor.Dispose();
         }
         RenderContext.RemoveLights(file.Lights);
@@ -548,7 +545,12 @@ public partial class LevelEditor
             SetBusy("Saving...");
             try
             {
-                foreach (var target in targets) await target.File.Package.SaveAsync(target.Path);
+                foreach (var target in targets)
+                {
+                    string originalPath = target.File.FilePath;
+                    await target.File.Package.SaveAsync(target.Path);
+                    EditIndividualVisibility(() => RenderContext.IndividualVisibility.CopyFile(originalPath, target.Path));
+                }
                 LinkedEdits.RemoveSavedGroups();
             }
             finally

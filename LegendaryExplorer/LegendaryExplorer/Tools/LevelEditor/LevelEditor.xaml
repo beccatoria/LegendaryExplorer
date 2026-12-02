@@ -81,21 +81,13 @@
                 <MenuItem Header="Paste" Command="{Binding Data.PasteActorCommand, Source={StaticResource bindingProxy}}" IsEnabled="{Binding Data.CanPaste, Source={StaticResource bindingProxy}, Converter={StaticResource BoolEnabledConverter}}" CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=ContextMenu}}" InputGestureText="Ctrl+V" ToolTip="{Binding Data.PasteRefusal, Source={StaticResource bindingProxy}}" ToolTipService.ShowOnDisabled="True"/>
                 <MenuItem Header="Upgrade to Actor" Command="{Binding Data.UpgradeActorCommand, Source={StaticResource bindingProxy}}" CommandParameter="{Binding}" Visibility="{Binding IsCollectionMember, Converter={StaticResource BoolToVisibilityConverter}}" ToolTip="{Binding UpgradeRefusal}" ToolTipService.ShowOnDisabled="True"/>
                 <MenuItem Header="Focus Camera" Command="{Binding Data.FocusSelectedCommand, Source={StaticResource bindingProxy}}" InputGestureText="F"/>
+                <MenuItem Header="Hide / Show Actor" Command="{Binding Data.ToggleSelectedActorVisibilityCommand, Source={StaticResource bindingProxy}}" CommandParameter="{Binding}" IsCheckable="True" IsChecked="{Binding IsHiddenInEditor, Mode=OneWay}" InputGestureText="Ctrl+Shift+V" ToolTip="Hide this actor in the editor. Select its outliner row and use this again to show it."/>
                 <MenuItem Header="Open in Package Editor" Visibility="{Binding Data.CanEditScene, Source={StaticResource bindingProxy}, Converter={StaticResource BoolToVisibilityConverter}}" Command="{Binding Data.OpenInPackageEditorCommand, Source={StaticResource bindingProxy}}" ToolTip="{Binding PackageEditorRefusal}" ToolTipService.ShowOnDisabled="True"/>
-                <Separator/>
-                <MenuItem Header="Toggle in Visible Set" Command="{Binding Data.ToggleSelectedActorVisibilityCommand, Source={StaticResource bindingProxy}}" InputGestureText="Ctrl+Shift+V"/>
-                <MenuItem Header="Add to Visible Set" Command="{Binding Data.AddSelectedToVisibleSetCommand, Source={StaticResource bindingProxy}}"/>
-                <MenuItem Header="Remove from Visible Set" Command="{Binding Data.RemoveSelectedFromVisibleSetCommand, Source={StaticResource bindingProxy}}"/>
-                <MenuItem Header="Show Only Selected" Command="{Binding Data.ShowOnlySelectedCommand, Source={StaticResource bindingProxy}}"/>
-                <MenuItem Header="Actor Class">
-                    <MenuItem Header="Add Class to Visible Set" Command="{Binding Data.AddSelectedClassToVisibleSetCommand, Source={StaticResource bindingProxy}}"/>
-                    <MenuItem Header="Remove Class from Visible Set" Command="{Binding Data.RemoveSelectedClassFromVisibleSetCommand, Source={StaticResource bindingProxy}}"/>
-                    <MenuItem Header="Show Only This Class" Command="{Binding Data.ShowOnlySelectedClassCommand, Source={StaticResource bindingProxy}}"/>
-                </MenuItem>
             </ContextMenu>
             <Style x:Key="ActorRow" TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
                 <Setter Property="ContextMenu" Value="{StaticResource ActorContextMenu}"/>
                 <Setter Property="ToolTip" Value="{Binding CoverageToolTip}"/>
+                <Style.Triggers><DataTrigger Binding="{Binding IsHiddenInEditor}" Value="True"><Setter Property="Opacity" Value="0.5"/></DataTrigger></Style.Triggers>
             </Style>
         </ResourceDictionary>
     </Window.Resources>
@@ -130,20 +122,16 @@
                     <MenuItem Header="Reset Uncommitted Changes..." Click="ResetUncommittedChanges_Click" IsEnabled="{Binding IsDirty}"/>
                 </MenuItem>
                 <MenuItem Header="_View">
+                    <MenuItem Header="Hide / Show Selected Actor" Command="{Binding ToggleSelectedActorVisibilityCommand}" InputGestureText="Ctrl+Shift+V"/>
+                    <MenuItem Header="Show All Individually Hidden Actors" Command="{Binding ShowAllIndividuallyHiddenActorsCommand}" ToolTip="Restore every actor hidden with Ctrl+Shift+V. Category eyes and render distance still apply."/>
+                    <Separator/>
                     <MenuItem Header="Focus Selected Actor" Command="{Binding FocusSelectedCommand}" InputGestureText="F"/>
                     <MenuItem Header="Top Down" IsCheckable="True" IsChecked="{Binding IsOrthographicView}" InputGestureText="Numpad 5"/>
-                    <MenuItem Header="Local Coordinates" IsCheckable="True" IsChecked="{Binding UseLocalCoordsForWidget}" InputGestureText="L"/>
+                    <MenuItem Header="Local Transform Axes" IsCheckable="True" IsChecked="{Binding UseLocalCoordsForWidget}" InputGestureText="L"/>
                     <Separator/>
                     <MenuItem Header="Open Selected Actor in Package Editor" Command="{Binding OpenInPackageEditorCommand}"/>
                 </MenuItem>
-                <MenuItem Header="Visible Sets">
-                    <MenuItem Header="Edit Visible Sets..." Command="{Binding OpenVisibleSetsManagerCommand}"/>
-                    <MenuItem Header="Use Visible Set Only" IsCheckable="True" IsChecked="{Binding UseVisibleSetOnly}"/>
-                    <MenuItem Header="Add Nearby Actors" Command="{Binding AddNearbyToVisibleSetCommand}"/>
-                    <MenuItem Header="Show Only Nearby Actors" Command="{Binding ShowOnlyNearbyCommand}"/>
-                    <MenuItem Header="Show All Actors" Command="{Binding ShowAllMeshesCommand}"/>
-                    <MenuItem Header="Clear Visible Set" Command="{Binding ClearVisibleSetCommand}"/>
-                </MenuItem>
+
                 <MenuItem Header="Groups">
                     <MenuItem Header="Group Selected Actors" Command="{Binding GroupSelectedActorsCommand}" InputGestureText="Ctrl+G"/>
                     <MenuItem Header="Ungroup Actors" Command="{Binding UngroupActorsCommand}" InputGestureText="Ctrl+Shift+G"/>
@@ -339,18 +327,18 @@
                                             <MenuItem Header="Full" Click="FullObjects_Click"/>
                                             <MenuItem Header="Wireframe" Click="WireframeObjects_Click"/>
                                             <MenuItem Header="Hidden" Click="HiddenObjects_Click"/>
-                                            <MenuItem Header="Visible Set Only" IsCheckable="True" IsChecked="{Binding UseVisibleSetOnly}"/>
                                         </MenuItem>
                                         <MenuItem Header="Game Materials" IsCheckable="True" IsChecked="{Binding RenderContext.UseGameShaders}"/>
                                         <MenuItem Header="Frustum Culling" IsCheckable="True" IsChecked="{Binding UseFrustumCulling}"/>
                                         <MenuItem Header="Camera Coordinates" IsCheckable="True" IsChecked="{Binding ShowCameraCoordinates}"/>
                                         <MenuItem Header="Copy Camera Coordinates" Click="CopyCameraCoordinatesMenuItem_Click"/>
                                         <MenuItem Header="Paste Coordinates to Selected Actor" Click="PasteCameraCoordinatesMenuItem_Click"/>
-                                        <MenuItem Header="Turbo Camera Movement" IsCheckable="True" IsChecked="{Binding TurboCameraMovementEnabled}"/>
-                                        <MenuItem StaysOpenOnClick="True"><MenuItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="Turbo multiplier" Width="110"/><xctk:IntegerUpDown Width="80" Minimum="1" Maximum="1000" Value="{Binding TurboCameraMovementMultiplier}"/></StackPanel></MenuItem.Header></MenuItem>
-                                        <MenuItem StaysOpenOnClick="True"><MenuItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="Visible set distance" Width="110"/><xctk:IntegerUpDown Width="80" Minimum="0" Maximum="1000000" Value="{Binding VisibleSetDistance}"/></StackPanel></MenuItem.Header></MenuItem>
-                                        <MenuItem StaysOpenOnClick="True"><MenuItem.Header><StackPanel Orientation="Horizontal"><TextBlock Text="Light distance" Width="110"/><xctk:IntegerUpDown Width="80" Minimum="0" Maximum="1000000" Value="{Binding LightRenderDistance}"/></StackPanel></MenuItem.Header></MenuItem>
                                     </MenuItem></Menu>
+                                    <TextBlock x:Name="CameraCoordinatesReadout" Text="{Binding CameraCoordinatesDisplayText}" VerticalAlignment="Center" Margin="6,0"/>
+                                    <StackPanel Orientation="Horizontal" Margin="6,0,0,0" ToolTip="Maximum rendering distance in game units. 0 means unlimited. Top-down uses horizontal distance; level lighting still contributes beyond the cutoff.">
+                                        <TextBlock Text="Render distance" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                        <xctk:IntegerUpDown x:Name="RenderDistanceInput" Value="{Binding RenderDistance, UpdateSourceTrigger=PropertyChanged}" Width="95" Minimum="0" Maximum="100000000" DefaultValue="0" Increment="1000"/>
+                                    </StackPanel>
                                     <ToggleButton Content="Top Down" IsChecked="{Binding IsOrthographicView}" Padding="7,4" ToolTip="Toggle top-down orthographic view (Numpad 5)"/>
                                     <StackPanel Orientation="Horizontal" Margin="6,0,0,0" Visibility="{Binding IsOrthographicView, Converter={StaticResource BoolToVisibilityConverter}}"
                                                 ToolTip="Hide everything above this height, to see beneath a level's ceilings. Starts at the camera's height when Top Down is turned on.">
@@ -359,17 +347,8 @@
                                     </StackPanel>
                                     <Menu Background="Transparent">
                                         <MenuItem x:Name="DisplayFilters_Menu" Header="Show ▾" Padding="7,4">
-                                            <Separator/>
-                                            <MenuItem Header="Lights" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ShowLights}"/>
-                                            <MenuItem Header="Volumes" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ShowVolumes}"/>
-                                            <MenuItem Header="Volumetric Meshes" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ShowVolumetrics}"/>
                                             <MenuItem Header="Tint Volumetric Preview" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding TintVolumetricPreview}"/>
                                             <MenuItem Header="Outline Selected Volumetrics" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding OutlineSelectedVolumetrics}"/>
-                                            <MenuItem Header="Emitters" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ShowEmitters}"/>
-                                            <MenuItem Header="Location Actors" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ShowLocationActors}"/>
-                                            <MenuItem Header="Sound Positions" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ShowSoundPositions}"/>
-                                            <MenuItem Header="Cinematic Actors" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ShowCinematicActors}"/>
-                                            <MenuItem Header="Decals" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ShowDecalActors}"/>
                                             <MenuItem Header="Collision" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ShowCollision}"/>
                                             <MenuItem Header="Hidden Actors" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ShowHidden}"/>
                                             <MenuItem Header="Selection Outline" IsCheckable="True" StaysOpenOnClick="True" IsChecked="{Binding ShowSelectionOutline}" ToolTip="Outline the selected actor, as well as tinting it"/>

@@ -7,7 +7,6 @@ using System.Numerics;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -27,8 +26,7 @@ public enum ObjectRenderMode
 {
     Full,
     Wireframe,
-    Hidden,
-    VisibleSetOnly
+    Hidden
 }
 
 public sealed class ActorTransformGroup
@@ -48,8 +46,7 @@ public sealed class ActorTransformGroup
 
 public partial class LevelEditor
 {
-    private static readonly Regex CoordinatePasteRegex = new(@"([XYZ])\s*=\s*(-?\d+(?:[\.,]\d+)?)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static Vector3? copiedCoordinates;
+    private static readonly Regex CoordinatePasteRegex = new(@"([XYZ])\s*=\s*([+-]?(?:\d+(?:[\.,]\d*)?|[\.,]\d+)(?:[eE][+-]?\d+)?)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static Rotator? copiedRotation;
     private bool _suppressSelectionFocus;
     private int _selectionFocusSuppressionDepth;
@@ -148,137 +145,19 @@ public partial class LevelEditor
     }
 
 
-    private bool _showLights = true;
-    public bool ShowLights
-    {
-        get => _showLights;
-        set => SetProperty(ref _showLights, value);
-    }
-
     private bool _showStageNodes = true;
-    public bool ShowStageNodes
-    {
-        get => _showStageNodes;
-        set => SetProperty(ref _showStageNodes, value);
-    }
-
+    public bool ShowStageNodes { get => _showStageNodes; set => SetProperty(ref _showStageNodes, value); }
     private bool _showStageCameras = true;
-    public bool ShowStageCameras
-    {
-        get => _showStageCameras;
-        set => SetProperty(ref _showStageCameras, value);
-    }
-
-    private int _lightRenderDistance = 1000000;
-    public int LightRenderDistance
-    {
-        get => _lightRenderDistance;
-        set => SetProperty(ref _lightRenderDistance, Math.Max(0, value));
-    }
-
-    private bool _showVolumes = true;
-    public bool ShowVolumes
-    {
-        get => _showVolumes;
-        set
-        {
-            if (SetProperty(ref _showVolumes, value))
-            {
-                SyncCategoryWithVisibleSetWhenActive(value, actor => actor.IsVolume);
-            }
-        }
-    }
-
-    private bool _showVolumetrics = true;
-    public bool ShowVolumetrics
-    {
-        get => _showVolumetrics;
-        set
-        {
-            if (SetProperty(ref _showVolumetrics, value))
-            {
-                SyncCategoryWithVisibleSetWhenActive(value, actor => actor.IsVolumetricMesh);
-            }
-        }
-    }
-
+    public bool ShowStageCameras { get => _showStageCameras; set => SetProperty(ref _showStageCameras, value); }
     private bool _tintVolumetricPreview;
-    public bool TintVolumetricPreview
-    {
-        get => _tintVolumetricPreview;
-        set => SetProperty(ref _tintVolumetricPreview, value);
-    }
-
+    public bool TintVolumetricPreview { get => _tintVolumetricPreview; set => SetProperty(ref _tintVolumetricPreview, value); }
     private bool _outlineSelectedVolumetrics = true;
-    public bool OutlineSelectedVolumetrics
+    public bool OutlineSelectedVolumetrics { get => _outlineSelectedVolumetrics; set => SetProperty(ref _outlineSelectedVolumetrics, value); }
+    private int _renderDistance;
+    public int RenderDistance
     {
-        get => _outlineSelectedVolumetrics;
-        set => SetProperty(ref _outlineSelectedVolumetrics, value);
-    }
-
-    private bool _showEmitters = true;
-    public bool ShowEmitters
-    {
-        get => _showEmitters;
-        set
-        {
-            if (SetProperty(ref _showEmitters, value))
-            {
-                SyncCategoryWithVisibleSetWhenActive(value, actor => actor.IsEmitter);
-            }
-        }
-    }
-
-    private bool _showLocationActors = true;
-    public bool ShowLocationActors
-    {
-        get => _showLocationActors;
-        set
-        {
-            if (SetProperty(ref _showLocationActors, value))
-            {
-                SyncCategoryWithVisibleSetWhenActive(value, actor => actor.IsLocationActor);
-            }
-        }
-    }
-
-    private bool _showSoundPositions = true;
-    public bool ShowSoundPositions
-    {
-        get => _showSoundPositions;
-        set
-        {
-            if (SetProperty(ref _showSoundPositions, value))
-            {
-                SyncCategoryWithVisibleSetWhenActive(value, actor => actor.IsAmbientSound);
-            }
-        }
-    }
-
-    private bool _showCinematicActors = true;
-    public bool ShowCinematicActors
-    {
-        get => _showCinematicActors;
-        set
-        {
-            if (SetProperty(ref _showCinematicActors, value))
-            {
-                SyncCategoryWithVisibleSetWhenActive(value, actor => actor.IsCinematicActor);
-            }
-        }
-    }
-
-    private bool _showDecalActors = true;
-    public bool ShowDecalActors
-    {
-        get => _showDecalActors;
-        set
-        {
-            if (SetProperty(ref _showDecalActors, value))
-            {
-                SyncCategoryWithVisibleSetWhenActive(value, actor => actor.IsDecalActor);
-            }
-        }
+        get => _renderDistance;
+        set { if (SetProperty(ref _renderDistance, Math.Max(0, value))) RenderContext.RenderDistance = _renderDistance; }
     }
 
     private bool _showCameraCoordinates;
@@ -289,40 +168,12 @@ public partial class LevelEditor
         {
             if (SetProperty(ref _showCameraCoordinates, value))
             {
-                RenderContext.ShowDebugStatsOverlay = value;
                 if (value)
                 {
                     UpdateCameraCoordinatesText();
                 }
             }
             OnPropertyChanged(nameof(CameraCoordinatesDisplayText));
-        }
-    }
-
-    private bool _turboCameraMovementEnabled;
-    public bool TurboCameraMovementEnabled
-    {
-        get => _turboCameraMovementEnabled;
-        set
-        {
-            if (SetProperty(ref _turboCameraMovementEnabled, value))
-            {
-                RenderContext.TurboCameraMovementEnabled = value;
-            }
-        }
-    }
-
-    private int _turboCameraMovementMultiplier = 10;
-    public int TurboCameraMovementMultiplier
-    {
-        get => _turboCameraMovementMultiplier;
-        set
-        {
-            int clampedValue = Math.Max(1, value);
-            if (SetProperty(ref _turboCameraMovementMultiplier, clampedValue))
-            {
-                RenderContext.TurboCameraMovementMultiplier = clampedValue;
-            }
         }
     }
 
@@ -341,76 +192,18 @@ public partial class LevelEditor
 
     public string CameraCoordinatesDisplayText => ShowCameraCoordinates ? CameraCoordinates : string.Empty;
 
-    private ObjectRenderMode _objectRenderMode = ObjectRenderMode.Full;
+    private static string GetActorVisibilityKey(ActorProxy actor) => actor.VisibilityKey;
+
+    private ObjectRenderMode _objectRenderMode;
     public ObjectRenderMode ObjectRenderMode
     {
         get => _objectRenderMode;
         set
         {
-            if (SetProperty(ref _objectRenderMode, value))
-            {
-                UseVisibleSetOnly = value is ObjectRenderMode.VisibleSetOnly;
-                if (value is ObjectRenderMode.VisibleSetOnly && _visibleActorSet.Count is 0 && !_hasUserEditedVisibleSets)
-                {
-                    InitializeVisibleSetToAll();
-                }
-            }
+            if (SetProperty(ref _objectRenderMode, value)) RenderContext.ObjectRenderMode = value;
         }
     }
 
-    private HashSet<string> _visibleActorSet => RenderContext.Visibility.VisibleActorKeys;
-    private HashSet<string> _explicitlyHiddenVisibleSetClasses => RenderContext.Visibility.HiddenActorClasses;
-    private bool _hasUserEditedVisibleSets
-    {
-        get => RenderContext.Visibility.HasUserEditedVisibleSets;
-        set => RenderContext.Visibility.HasUserEditedVisibleSets = value;
-    }
-    private bool _suppressDisplayFilterVisibleSetSync;
-
-    private bool _useVisibleSetOnly;
-    public bool UseVisibleSetOnly
-    {
-        get => _useVisibleSetOnly;
-        set
-        {
-            if (!SetProperty(ref _useVisibleSetOnly, value))
-            {
-                return;
-            }
-
-            if (value && _visibleActorSet.Count is 0 && !_hasUserEditedVisibleSets)
-            {
-                InitializeVisibleSetToAll();
-            }
-
-            if (ObjectRenderMode is ObjectRenderMode.VisibleSetOnly && !value)
-            {
-                ObjectRenderMode = ObjectRenderMode.Full;
-            }
-        }
-    }
-
-    private int _visibleSetDistance = 5000;
-    public int VisibleSetDistance
-    {
-        get => _visibleSetDistance;
-        set => SetProperty(ref _visibleSetDistance, Math.Max(0, value));
-    }
-
-
-    public ICommand ToggleVisibleSetOnlyCommand { get; set; }
-    public ICommand ToggleSelectedActorVisibilityCommand { get; set; }
-    public ICommand AddSelectedToVisibleSetCommand { get; set; }
-    public ICommand RemoveSelectedFromVisibleSetCommand { get; set; }
-    public ICommand ShowOnlySelectedCommand { get; set; }
-    public ICommand ClearVisibleSetCommand { get; set; }
-    public ICommand ShowAllMeshesCommand { get; set; }
-    public ICommand AddSelectedClassToVisibleSetCommand { get; set; }
-    public ICommand RemoveSelectedClassFromVisibleSetCommand { get; set; }
-    public ICommand ShowOnlySelectedClassCommand { get; set; }
-    public ICommand AddNearbyToVisibleSetCommand { get; set; }
-    public ICommand ShowOnlyNearbyCommand { get; set; }
-    public ICommand OpenVisibleSetsManagerCommand { get; set; }
     public ICommand GroupSelectedActorsCommand { get; set; }
     public ICommand UngroupActorsCommand { get; set; }
     public ICommand ReselectGroupCommand { get; set; }
@@ -793,254 +586,6 @@ public partial class LevelEditor
 
 
 
-    private static string GetActorVisibilityKey(ActorProxy actor)
-    {
-        return actor.VisibilityKey;
-    }
-
-    private static bool IsMeshFilterCandidate(ActorProxy actor)
-    {
-        return !actor.IsVolume && !actor.IsVolumetricMesh && !actor.IsLight;
-    }
-
-    private static bool IsVisibleSetCandidate(ActorProxy actor)
-    {
-        return true;
-    }
-
-    private void SyncCategoryWithVisibleSetWhenActive(bool isEnabled, Func<ActorProxy, bool> predicate)
-    {
-        if (_suppressDisplayFilterVisibleSetSync)
-        {
-            return;
-        }
-
-        if (!(UseVisibleSetOnly || ObjectRenderMode is ObjectRenderMode.VisibleSetOnly))
-        {
-            return;
-        }
-
-        _hasUserEditedVisibleSets = true;
-        foreach (var actor in Actors.Where(actor => IsVisibleSetCandidate(actor) && predicate(actor)))
-        {
-            RenderContext.Visibility.SetClassVisibility(GetVisibleSetGroup(actor), isEnabled);
-            RenderContext.Visibility.ActorVisibilityOverrides.Remove(GetActorVisibilityKey(actor));
-            RenderContext.Visibility.RegisterActor(GetActorVisibilityKey(actor), GetVisibleSetGroup(actor));
-        }
-    }
-
-    private void AddActorsToVisibleSet(IEnumerable<ActorProxy> actors)
-    {
-        foreach (var actor in actors)
-        {
-            RenderContext.Visibility.SetActorVisibility(GetActorVisibilityKey(actor), true);
-        }
-    }
-
-    private void RegisterVisibleSetActors(IEnumerable<ActorProxy> actors)
-    {
-        foreach (var actor in actors)
-            RenderContext.Visibility.RegisterActor(GetActorVisibilityKey(actor), GetVisibleSetGroup(actor));
-    }
-
-    private void RefreshVisibleSetDisplay(bool ensureVisibleSetOnly)
-    {
-        if (ensureVisibleSetOnly)
-        {
-            if (ObjectRenderMode is not ObjectRenderMode.VisibleSetOnly)
-            {
-                ObjectRenderMode = ObjectRenderMode.VisibleSetOnly;
-            }
-            else
-            {
-                UseVisibleSetOnly = true;
-            }
-        }
-
-        // Membership is read every frame. Do not resume a viewport paused by a file load.
-    }
-
-    private void SyncDisplayFiltersWithVisibleSet()
-    {
-        bool IsVisible(ActorProxy actor) => _visibleActorSet.Contains(GetActorVisibilityKey(actor));
-
-        _suppressDisplayFilterVisibleSetSync = true;
-        try
-        {
-            ShowVolumes = Actors.Any(a => a.IsVolume && IsVisible(a));
-            ShowVolumetrics = Actors.Any(a => a.IsVolumetricMesh && IsVisible(a));
-            ShowEmitters = Actors.Any(a => a.IsEmitter && IsVisible(a));
-            ShowLocationActors = Actors.Any(a => a.IsLocationActor && IsVisible(a));
-            ShowSoundPositions = Actors.Any(a => a.IsAmbientSound && IsVisible(a));
-            ShowCinematicActors = Actors.Any(a => a.IsCinematicActor && IsVisible(a));
-            ShowDecalActors = Actors.Any(a => a.IsDecalActor && IsVisible(a));
-        }
-        finally
-        {
-            _suppressDisplayFilterVisibleSetSync = false;
-        }
-    }
-
-    private void EnableDisplayFilterForActorType(ActorProxy actor)
-    {
-        if (actor is null)
-        {
-            return;
-        }
-
-        bool wasSuppressed = _suppressDisplayFilterVisibleSetSync;
-        _suppressDisplayFilterVisibleSetSync = true;
-        try
-        {
-            if (actor.IsLight) ShowLights = true;
-            if (actor.IsVolume) ShowVolumes = true;
-            if (actor.IsVolumetricMesh) ShowVolumetrics = true;
-            if (actor.IsEmitter) ShowEmitters = true;
-            if (actor.IsLocationActor) ShowLocationActors = true;
-            if (actor.IsAmbientSound) ShowSoundPositions = true;
-            if (actor.IsCinematicActor) ShowCinematicActors = true;
-            if (actor.IsDecalActor) ShowDecalActors = true;
-        }
-        finally
-        {
-            _suppressDisplayFilterVisibleSetSync = wasSuppressed;
-        }
-    }
-
-    private void AddSelectedToVisibleSet()
-    {
-        if (SelectedActor is null) return;
-        _hasUserEditedVisibleSets = true;
-        RenderContext.Visibility.SetActorVisibility(GetActorVisibilityKey(SelectedActor), true);
-        EnableDisplayFilterForActorType(SelectedActor);
-        RefreshVisibleSetDisplay(ensureVisibleSetOnly: true);
-    }
-
-    private void ToggleSelectedActorVisibility()
-    {
-        if (SelectedActor is null)
-        {
-            return;
-        }
-
-        string selectedActorVisibilityKey = GetActorVisibilityKey(SelectedActor);
-        if (_visibleActorSet.Contains(selectedActorVisibilityKey))
-        {
-            RemoveSelectedFromVisibleSet();
-        }
-        else
-        {
-            AddSelectedToVisibleSet();
-        }
-    }
-
-    private void RemoveSelectedFromVisibleSet()
-    {
-        if (SelectedActor is null) return;
-        EnsureVisibleSetInitializedForPreModeRemoval();
-        _hasUserEditedVisibleSets = true;
-        RenderContext.Visibility.SetActorVisibility(GetActorVisibilityKey(SelectedActor), false);
-        RefreshVisibleSetDisplay(ensureVisibleSetOnly: false);
-    }
-
-    private void ShowOnlySelected()
-    {
-        if (SelectedActor is null) return;
-        RenderContext.Visibility.Reset(defaultClassVisibility: false);
-        _hasUserEditedVisibleSets = true;
-        RenderContext.Visibility.SetActorVisibility(GetActorVisibilityKey(SelectedActor), true);
-        EnableDisplayFilterForActorType(SelectedActor);
-        RefreshVisibleSetDisplay(ensureVisibleSetOnly: true);
-    }
-
-    private void AddSelectedClassToVisibleSet()
-    {
-        if (SelectedActor is null) return;
-        _hasUserEditedVisibleSets = true;
-        SetSelectedClassVisibility(true);
-        EnableDisplayFilterForActorType(SelectedActor);
-        RefreshVisibleSetDisplay(ensureVisibleSetOnly: true);
-    }
-
-    private void RemoveSelectedClassFromVisibleSet()
-    {
-        if (SelectedActor is null) return;
-        EnsureVisibleSetInitializedForPreModeRemoval();
-        _hasUserEditedVisibleSets = true;
-        SetSelectedClassVisibility(false);
-        RefreshVisibleSetDisplay(ensureVisibleSetOnly: false);
-    }
-
-    private void SetSelectedClassVisibility(bool visible)
-    {
-        string selectedClass = GetVisibleSetGroup(SelectedActor);
-        RenderContext.Visibility.SetClassVisibility(selectedClass, visible);
-        foreach (var actor in Actors.Where(actor => GetVisibleSetGroup(actor).Equals(selectedClass, StringComparison.OrdinalIgnoreCase)))
-        {
-            RenderContext.Visibility.ActorVisibilityOverrides.Remove(GetActorVisibilityKey(actor));
-            RenderContext.Visibility.RegisterActor(GetActorVisibilityKey(actor), selectedClass);
-        }
-    }
-
-    private void EnsureVisibleSetInitializedForPreModeRemoval()
-    {
-        if (_visibleActorSet.Count is 0 && !_hasUserEditedVisibleSets && !UseVisibleSetOnly && ObjectRenderMode is not ObjectRenderMode.VisibleSetOnly)
-        {
-            InitializeVisibleSetToAll();
-        }
-    }
-
-    private void ShowOnlySelectedClass()
-    {
-        if (SelectedActor is null) return;
-        RenderContext.Visibility.Reset(defaultClassVisibility: false);
-        AddSelectedClassToVisibleSet();
-    }
-
-    private void AddNearbyToVisibleSet()
-    {
-        _hasUserEditedVisibleSets = true;
-        float maxDistanceSq = (float)VisibleSetDistance * VisibleSetDistance;
-        AddActorsToVisibleSet(Actors.Where(actor => IsMeshFilterCandidate(actor)
-                                                     && RenderContext.GetVisibleSetDistanceSquared(actor) <= maxDistanceSq));
-        RefreshVisibleSetDisplay(ensureVisibleSetOnly: true);
-    }
-
-    private void ShowOnlyNearby()
-    {
-        RebuildVisibleSetByDistance();
-    }
-
-    private void RebuildVisibleSetByDistance()
-    {
-        RenderContext.Visibility.Reset(defaultClassVisibility: false);
-        _hasUserEditedVisibleSets = true;
-        float maxDistanceSq = (float)VisibleSetDistance * VisibleSetDistance;
-        AddActorsToVisibleSet(Actors.Where(actor => IsMeshFilterCandidate(actor)
-                                                     && RenderContext.GetVisibleSetDistanceSquared(actor) <= maxDistanceSq));
-        RefreshVisibleSetDisplay(ensureVisibleSetOnly: true);
-    }
-
-    private void InitializeVisibleSetToAll()
-    {
-        RenderContext.Visibility.Reset();
-        RegisterVisibleSetActors(Actors);
-    }
-
-    private static string GetVisibleSetGroup(ActorProxy actor) =>
-        actor.IsVolumetricMesh ? "Volumetric meshes" : actor.ClassName;
-
-    private void RemapActorVisibility(string previousKey, ActorProxy actor)
-    {
-        string currentKey = actor.VisibilityKey;
-        if (string.Equals(previousKey, currentKey, StringComparison.OrdinalIgnoreCase)) return;
-        var visibility = RenderContext.Visibility;
-        if (visibility.ActorVisibilityOverrides.TryGetValue(previousKey, out bool visible))
-            visibility.ActorVisibilityOverrides[currentKey] = visible;
-        visibility.ForgetActor(previousKey);
-        visibility.RegisterActor(currentKey, GetVisibleSetGroup(actor));
-    }
-
     private void RestoreCommitSelection(ActorTransformGroup group, IReadOnlyList<ActorProxy> selection,
         ActorProxy primary, IReadOnlyDictionary<ActorProxy, ActorProxy> replacements)
     {
@@ -1062,113 +607,19 @@ public partial class LevelEditor
         finally { _isUpdatingGroupSelection = false; }
         UpdateGroupableSelectionCount();
     }
-    private void OpenVisibleSetsManager()
-    {
-        List<string> allClasses = Actors.Select(GetVisibleSetGroup)
-            .Where(c => !string.IsNullOrWhiteSpace(c))
-            .Distinct()
-            .OrderBy(c => c)
-            .ToList();
-        if (allClasses.Count is 0)
-        {
-            return;
-        }
-
-        if (_visibleActorSet.Count is 0 && !_hasUserEditedVisibleSets)
-        {
-            InitializeVisibleSetToAll();
-        }
-
-        HashSet<string> currentlyVisibleClasses = allClasses
-            .Where(RenderContext.Visibility.IsClassVisible)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        var dialog = new VisibleSetsManagerDialog(allClasses, currentlyVisibleClasses, this);
-        if (dialog.ShowDialog() != true)
-        {
-            return;
-        }
-
-        HashSet<string> desiredVisibleClasses = dialog.GetVisibleClasses();
-        _hasUserEditedVisibleSets = true;
-        RenderContext.Visibility.ApplyClassSelection(
-            Actors.Select(actor => (GetActorVisibilityKey(actor), GetVisibleSetGroup(actor))).ToList(),
-            desiredVisibleClasses, dialog.ResetActorSettingsForClasses, dialog.ClearActorLevelSettingsRequested,
-            dialog.AllClassesVisibility);
-
-        SyncDisplayFiltersWithVisibleSet();
-        RefreshVisibleSetDisplay(ensureVisibleSetOnly: true);
-    }
-
-    private void ClearVisibleSet()
-    {
-        RenderContext.Visibility.Reset(defaultClassVisibility: false);
-        _hasUserEditedVisibleSets = true;
-        SyncDisplayFiltersWithVisibleSet();
-        RefreshVisibleSetDisplay(ensureVisibleSetOnly: false);
-    }
-
-    private void ShowAllMeshes()
-    {
-        RenderContext.Visibility.Reset();
-        _hasUserEditedVisibleSets = true;
-        RegisterVisibleSetActors(Actors);
-        SyncDisplayFiltersWithVisibleSet();
-        RefreshVisibleSetDisplay(ensureVisibleSetOnly: false);
-    }
-
-
-    private void CameraCoordinatesMenuGlyph_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
-    {
-        if (sender is FrameworkElement { ContextMenu: { } contextMenu } element)
-        {
-            contextMenu.PlacementTarget = element;
-            contextMenu.Placement = PlacementMode.Bottom;
-            contextMenu.IsOpen = true;
-            e.Handled = true;
-        }
-    }
-
     private void CopyCameraCoordinatesMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        Vector3 position = RenderContext.Camera.Position;
-        copiedCoordinates = position;
-        string text = $"X={position.X:F1} | Y={position.Y:F1} | Z={position.Z:F1}";
-        Clipboard.SetText(text);
+        Clipboard.SetText(FormatLocationCoordinates(RenderContext.Camera.Position));
     }
 
     internal void CopyLocationCoordinatesButton_Click(object sender, RoutedEventArgs e)
     {
-        if (SelectedActor is null)
-        {
-            MessageBox.Show(this, "Select an actor first.", "Copy Location Coordinates", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        copiedCoordinates = SelectedActor.Location;
+        if (SelectedActor is not null) Clipboard.SetText(FormatLocationCoordinates(SelectedActor.Location));
     }
 
     internal void PasteLocationCoordinatesButton_Click(object sender, RoutedEventArgs e)
     {
-        if (SelectedActor is null)
-        {
-            MessageBox.Show(this, "Select an actor first.", "Paste Location Coordinates", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        if (SelectedActor.IsReadOnly)
-        {
-            MessageBox.Show(this, "The selected actor is read-only and cannot be edited.", "Paste Location Coordinates", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-
-        if (!copiedCoordinates.HasValue)
-        {
-            MessageBox.Show(this, "No copied coordinates are available yet.", "Paste Location Coordinates", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        SelectedActor.Location = copiedCoordinates.Value;
+        PasteCameraCoordinatesMenuItem_Click(sender, e);
     }
 
     internal void CopyRotationCoordinatesButton_Click(object sender, RoutedEventArgs e)
@@ -1207,39 +658,18 @@ public partial class LevelEditor
 
     private void PasteCameraCoordinatesMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        if (SelectedActor is null)
+        if (!CanMutateScene || SelectedActor is not { CanEditTransform: true } actor || actor.IsReadOnly) return;
+        if (!Clipboard.ContainsText() || !TryParseCoordinatesFromText(Clipboard.GetText(), out Vector3 coordinates))
         {
-            MessageBox.Show(this, "Select an actor first.", "Paste Camera Coordinates", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, "Clipboard does not contain valid X/Y/Z coordinates.", "Paste Coordinates", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-
-        if (SelectedActor.IsReadOnly)
-        {
-            MessageBox.Show(this, "The selected actor is read-only and cannot be edited.", "Paste Camera Coordinates", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-
-        string clipboardText = Clipboard.ContainsText() ? Clipboard.GetText() : string.Empty;
-        if (!TryParseCoordinatesFromText(clipboardText, out Vector3 coordinates))
-        {
-            MessageBox.Show(this, "Clipboard does not contain valid X/Y/Z coordinates.", "Paste Camera Coordinates", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-
-        MessageBoxResult result = MessageBox.Show(this,
-            $"Paste coordinates to selected actor '{SelectedActor.ActorName}'?",
-            "Confirm Paste Coordinates",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
-        if (result is not MessageBoxResult.Yes)
-        {
-            return;
-        }
-
-        SelectedActor.Location = coordinates;
+        actor.Location = coordinates;
     }
 
-    private static bool TryParseCoordinatesFromText(string text, out Vector3 coordinates)
+    internal static string FormatLocationCoordinates(Vector3 position) => FormattableString.Invariant($"X={position.X:R} | Y={position.Y:R} | Z={position.Z:R}");
+
+    internal static bool TryParseCoordinatesFromText(string text, out Vector3 coordinates)
     {
         coordinates = default;
         if (string.IsNullOrWhiteSpace(text))
@@ -1260,7 +690,7 @@ public partial class LevelEditor
 
             string axisText = match.Groups[1].Value;
             string valueText = match.Groups[2].Value.Replace(',', '.');
-            if (!float.TryParse(valueText, NumberStyles.Float, CultureInfo.InvariantCulture, out float value))
+            if (!float.TryParse(valueText, NumberStyles.Float, CultureInfo.InvariantCulture, out float value) || !float.IsFinite(value))
             {
                 continue;
             }
@@ -1313,65 +743,10 @@ public partial class LevelEditor
 
     private void LoadForkCommands()
     {
-        ToggleVisibleSetOnlyCommand = new GenericCommand(() => UseVisibleSetOnly = !UseVisibleSetOnly, PackageIsLoaded);
-        ToggleSelectedActorVisibilityCommand = new GenericCommand(ToggleSelectedActorVisibility, () => PackageIsLoaded() && SelectedActor is not null && CanUseSingleKeyShortcut());
-        AddSelectedToVisibleSetCommand = new GenericCommand(AddSelectedToVisibleSet, () => PackageIsLoaded() && SelectedActor is not null);
-        RemoveSelectedFromVisibleSetCommand = new GenericCommand(RemoveSelectedFromVisibleSet, () => PackageIsLoaded() && SelectedActor is not null);
-        ShowOnlySelectedCommand = new GenericCommand(ShowOnlySelected, () => PackageIsLoaded() && SelectedActor is not null);
-        ClearVisibleSetCommand = new GenericCommand(ClearVisibleSet, PackageIsLoaded);
-        ShowAllMeshesCommand = new GenericCommand(ShowAllMeshes, PackageIsLoaded);
-        AddSelectedClassToVisibleSetCommand = new GenericCommand(AddSelectedClassToVisibleSet, () => PackageIsLoaded() && SelectedActor is not null);
-        RemoveSelectedClassFromVisibleSetCommand = new GenericCommand(RemoveSelectedClassFromVisibleSet, () => PackageIsLoaded() && SelectedActor is not null);
-        ShowOnlySelectedClassCommand = new GenericCommand(ShowOnlySelectedClass, () => PackageIsLoaded() && SelectedActor is not null);
-        AddNearbyToVisibleSetCommand = new GenericCommand(AddNearbyToVisibleSet, PackageIsLoaded);
-        ShowOnlyNearbyCommand = new GenericCommand(ShowOnlyNearby, PackageIsLoaded);
-        OpenVisibleSetsManagerCommand = new GenericCommand(OpenVisibleSetsManager, PackageIsLoaded);
         GroupSelectedActorsCommand = new GenericCommand(CreateActorGroupFromSelection, () => PackageIsLoaded() && GetGroupableSelectedActors().Count >= 2);
         UngroupActorsCommand = new GenericCommand(UngroupActors, () => PackageIsLoaded() && HasActiveTransformGroup);
         ReselectGroupCommand = new GenericCommand(ReselectActiveGroup, () => PackageIsLoaded() && HasActiveTransformGroup);
         TransformNudgeCommand = new RelayCommand(ExecuteTransformNudge);
-    }
-
-    private static bool CanUseSingleKeyShortcut()
-    {
-        if (Keyboard.FocusedElement is not DependencyObject focusedElement)
-        {
-            return true;
-        }
-
-        if (GetAncestor<TextBoxBase>(focusedElement) is not null)
-        {
-            return false;
-        }
-
-        if (GetAncestor<ComboBox>(focusedElement) is { IsEditable: true })
-        {
-            return false;
-        }
-
-        return true;
-    }
-
-    private static T GetAncestor<T>(DependencyObject element) where T : DependencyObject
-    {
-        DependencyObject current = element;
-        while (current is not null)
-        {
-            if (current is T match)
-            {
-                return match;
-            }
-
-            current = current switch
-            {
-                Visual visual => VisualTreeHelper.GetParent(visual),
-                Visual3D visual3D => VisualTreeHelper.GetParent(visual3D),
-                FrameworkContentElement frameworkContentElement => frameworkContentElement.Parent,
-                _ => LogicalTreeHelper.GetParent(current)
-            };
-        }
-
-        return null;
     }
 
     private void MeshExportsList_SelectionChanged(object sender, SelectionChangedEventArgs e)

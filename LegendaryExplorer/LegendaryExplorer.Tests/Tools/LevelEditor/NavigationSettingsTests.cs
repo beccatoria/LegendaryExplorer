@@ -11,21 +11,16 @@ namespace LegendaryExplorer.Tests.Tools.LevelEditor;
 public class NavigationSettingsTests
 {
     [TestMethod]
-    public void MovementModifiers_PreserveShiftPriorityAndTurboCombination()
+    public void MovementModifiers_PreserveShiftPriority()
     {
         Assert.AreEqual(1f, Multiplier(ModifierKeys.None));
         Assert.AreEqual(0.25f, Multiplier(ModifierKeys.Control));
         Assert.AreEqual(10f, Multiplier(ModifierKeys.Shift));
         Assert.AreEqual(10f, Multiplier(ModifierKeys.Control | ModifierKeys.Shift));
-        Assert.AreEqual(10f, Multiplier(ModifierKeys.None, true));
-        Assert.AreEqual(2.5f, Multiplier(ModifierKeys.Control, true));
-        Assert.AreEqual(100f, Multiplier(ModifierKeys.Control | ModifierKeys.Shift, true));
-        Assert.AreEqual(10f, Multiplier(ModifierKeys.None, true, float.NaN));
-        Assert.AreEqual(10f, Multiplier(ModifierKeys.None, true, 0));
     }
 
-    private static float Multiplier(ModifierKeys modifiers, bool turbo = false, float factor = 10)
-        => MeshRenderContext.CalculateCameraMovementSpeedMultiplier(modifiers, turbo, factor);
+    private static float Multiplier(ModifierKeys modifiers)
+        => MeshRenderContext.CalculateCameraMovementSpeedMultiplier(modifiers);
 
     [TestMethod]
     public void LegacyViewState_RetainsOriginalLightingAndNavigationDefaults()
@@ -36,8 +31,6 @@ public class NavigationSettingsTests
         Assert.IsTrue(state.UseLightMaps);
         Assert.IsTrue(state.UseLocalCoordsForWidget);
         Assert.AreEqual(ViewportLightingMode.Level, state.LightingMode);
-        Assert.AreEqual(10, state.TurboCameraMovementMultiplier);
-        Assert.IsFalse(state.TurboCameraMovementEnabled);
         Assert.IsNull(state.PerspectiveCamera);
         var camera = new SceneCamera();
         state.RestoreCamera(camera);
@@ -51,13 +44,6 @@ public class NavigationSettingsTests
     {
         var state = JsonConvert.DeserializeObject<RecentViewState>("{\"CameraX\":12}");
 
-        Assert.IsTrue(state.ShowLights);
-        Assert.AreEqual(1000, state.LightRenderDistance);
-        Assert.AreEqual(5000, state.VisibleSetDistance);
-        Assert.IsFalse(state.UseVisibleSetOnly);
-        Assert.IsFalse(state.HasUserEditedVisibleSets);
-        Assert.HasCount(0, state.VisibleActorKeys);
-        Assert.IsNull(state.HiddenActorClasses);
         Assert.AreEqual(ObjectRenderMode.Full, state.ObjectRenderMode);
         Assert.IsTrue(state.OutlineSelectedVolumetrics);
         Assert.IsFalse(state.TintVolumetricPreview);
@@ -66,30 +52,17 @@ public class NavigationSettingsTests
     }
 
     [TestMethod]
-    public void ViewState_ExplicitVisibilityOverridesSurviveRoundTrip()
+    public void ViewState_CategoryVisibilityAndDistanceSurviveRoundTrip()
     {
-        var state = new RecentViewState
-        {
-            ShowLights = false, LightRenderDistance = 0, VisibleSetDistance = 0,
-            UseVisibleSetOnly = true, HasUserEditedVisibleSets = true,
-            VisibleActorKeys = ["Level.pcc:12"], HiddenActorClasses = ["Volume"],
-            OutlineSelectedVolumetrics = false, TintVolumetricPreview = true,
-            ShowStageNodes = false, ShowStageCameras = false
-        };
-
+        var state = new RecentViewState { RenderDistance = 12000,
+            CategoryVisibility = new() { ["Cameras"] = false, ["Cinematics"] = true },
+            TintVolumetricPreview = true, ShowStageNodes = false };
         var loaded = JsonConvert.DeserializeObject<RecentViewState>(JsonConvert.SerializeObject(state));
-
-        Assert.IsFalse(loaded.ShowLights);
-        Assert.AreEqual(0, loaded.LightRenderDistance);
-        Assert.AreEqual(0, loaded.VisibleSetDistance);
-        Assert.IsTrue(loaded.UseVisibleSetOnly);
-        Assert.IsTrue(loaded.HasUserEditedVisibleSets);
-        CollectionAssert.AreEqual(state.VisibleActorKeys, loaded.VisibleActorKeys);
-        CollectionAssert.AreEqual(state.HiddenActorClasses, loaded.HiddenActorClasses);
-        Assert.IsFalse(loaded.OutlineSelectedVolumetrics);
+        Assert.AreEqual(12000, loaded.RenderDistance);
+        Assert.IsFalse(loaded.CategoryVisibility["Cameras"]);
+        Assert.IsTrue(loaded.CategoryVisibility["Cinematics"]);
         Assert.IsTrue(loaded.TintVolumetricPreview);
         Assert.IsFalse(loaded.ShowStageNodes);
-        Assert.IsFalse(loaded.ShowStageCameras);
     }
 
     [TestMethod]
@@ -102,8 +75,7 @@ public class NavigationSettingsTests
         camera.Position = new Vector3(90, 80, 40000);
         camera.OrthoWidth = 2400;
         var state = new RecentViewState { UseGameShaders = false, UseDynamicLighting = false, UseLightMaps = false,
-            UseLocalCoordsForWidget = false, LightingMode = ViewportLightingMode.Unlit,
-            TurboCameraMovementEnabled = true, TurboCameraMovementMultiplier = 15 };
+            UseLocalCoordsForWidget = false, LightingMode = ViewportLightingMode.Unlit, RenderDistance = 15000 };
         state.CaptureCamera(camera);
         var loaded = JsonConvert.DeserializeObject<RecentViewState>(JsonConvert.SerializeObject(state));
         var restored = new SceneCamera();
@@ -120,7 +92,6 @@ public class NavigationSettingsTests
         Assert.IsFalse(loaded.UseLightMaps);
         Assert.IsFalse(loaded.UseLocalCoordsForWidget);
         Assert.AreEqual(ViewportLightingMode.Unlit, loaded.LightingMode);
-        Assert.AreEqual(15, loaded.TurboCameraMovementMultiplier);
     }
 
     [TestMethod]

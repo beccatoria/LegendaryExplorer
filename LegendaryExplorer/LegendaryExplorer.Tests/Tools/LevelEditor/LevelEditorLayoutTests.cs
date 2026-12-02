@@ -2,6 +2,7 @@
 using LegendaryExplorer.Tools.LevelEditor.Scene3D;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.IO;
 using System.Threading;
 using System.Linq;
 using System.Windows;
@@ -9,6 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Xceed.Wpf.Toolkit;
 
 namespace LegendaryExplorer.Tests.Tools.LevelEditor;
@@ -107,10 +109,31 @@ public class LevelEditorLayoutTests
                 Assert.IsNotNull(editor.FindName("PreviewLightingMenuItem"));
                 Assert.IsNotNull(editor.FindName("UnlitMenuItem"));
                 Assert.IsNotNull(editor.GetType().GetProperty(nameof(editor.ShowSelectionOutline)));
-                Assert.IsTrue(editor.ShowVolumes);
-                Assert.IsTrue(editor.ShowDecalActors);
-                Assert.IsNotNull(editor.OpenVisibleSetsManagerCommand);
-                Assert.IsNotNull(editor.ToggleSelectedActorVisibilityCommand);
+                foreach (string name in new[] { "CameraCoordinatesReadout", "RenderDistanceInput" })
+                    Assert.IsNotNull(editor.FindName(name), name);
+                Assert.IsTrue(editor.RenderContext.GetCategoryState("Cinematics").IsVisible);
+                Assert.IsTrue(editor.RenderContext.GetCategoryState("Audio").IsVisible);
+                var distance = (IntegerUpDown)editor.FindName("RenderDistanceInput");
+                distance.Value = 12345;
+                Assert.AreEqual(12345, editor.RenderDistance);
+                Assert.AreEqual(12345, editor.RenderContext.RenderDistance);
+                editor.ShowCameraCoordinates = true;
+                var surface = (FrameworkElement)editor.Content;
+                surface.Measure(new Size(1600, 1000));
+                surface.Arrange(new Rect(0, 0, 1600, 1000));
+                surface.UpdateLayout();
+                foreach (string name in new[] { "CameraCoordinatesReadout", "RenderDistanceInput" })
+                    Assert.IsGreaterThan(0d, ((FrameworkElement)editor.FindName(name)).ActualWidth, name);
+                string artifactDirectory = Environment.GetEnvironmentVariable("LEX_LEVEL_EDITOR_ARTIFACT_DIRECTORY");
+                if (!string.IsNullOrWhiteSpace(artifactDirectory))
+                {
+                    var bitmap = new RenderTargetBitmap(1600, 1000, 96, 96, PixelFormats.Pbgra32);
+                    bitmap.Render(surface);
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                    using var output = File.Create(Path.Combine(artifactDirectory, "LevelEditor-Controls-Layout.png"));
+                    encoder.Save(output);
+                }
             }
             catch (Exception exception)
             {

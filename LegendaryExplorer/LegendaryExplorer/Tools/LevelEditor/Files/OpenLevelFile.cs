@@ -167,7 +167,7 @@ public class OpenLevelFile : NotifyPropertyChangedBase, IPackageUser, IDisposabl
     /// </summary>
     private Scene3D.SceneLight DraftLight(LightActorProxy draft, PackageCache cache) => draft.IsDraft && Actors.Contains(draft)
         ? Scene3D.SceneLight.CreateDraft(draft.Light.Component, draft.Light.Type, draft.Light.CopyDraftValues(), draft.ClassName, cache, draft.LocalToWorld,
-            draft.Light.GetChangedProperties(), draft.VisibilityKey)
+            draft.Light.GetChangedProperties())
         : null;
 
     /// <summary>

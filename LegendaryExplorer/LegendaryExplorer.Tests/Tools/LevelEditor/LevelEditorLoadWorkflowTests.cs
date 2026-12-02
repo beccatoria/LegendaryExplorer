@@ -85,12 +85,14 @@ public class LevelEditorLoadWorkflowTests
         await LevelEditorTestHost.RunAsync(editor =>
         {
             editor.ObjectRenderMode = ObjectRenderMode.Wireframe;
-            editor.UseVisibleSetOnly = true;
+            editor.RenderDistance = 25000;
+            editor.RenderContext.GetCategoryState("Cameras").IsVisible = false;
             var saved = LevelEditorTestHost.Invoke(editor, "CaptureCurrentViewState");
             editor.ObjectRenderMode = ObjectRenderMode.Full;
             LevelEditorTestHost.Invoke(editor, "ApplyViewState", saved);
             Assert.AreEqual(ObjectRenderMode.Wireframe, editor.ObjectRenderMode);
-            Assert.IsTrue(editor.UseVisibleSetOnly);
+            Assert.AreEqual(25000, editor.RenderDistance);
+            Assert.IsFalse(editor.RenderContext.GetCategoryState("Cameras").IsVisible);
             var update = typeof(EditorWindow).GetMethod("UpdateCameraCoordinatesText", BindingFlags.Instance | BindingFlags.NonPublic)
                 .CreateDelegate<Action>(editor);
             update();

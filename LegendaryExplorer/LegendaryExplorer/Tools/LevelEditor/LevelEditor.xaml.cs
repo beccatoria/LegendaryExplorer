@@ -214,6 +214,7 @@ public partial class LevelEditor : TrackingNotifyPropertyChangedWindowBase, IAct
         RenderContext.SceneEditingChanged += RefreshCommandStates;
 
         LoadCommands();
+        InitializeIndividualVisibility();
         InitializeComponent();
         EditorTitleBar.Apply(this);
         if (IsBakePreview)
@@ -286,19 +287,9 @@ public partial class LevelEditor : TrackingNotifyPropertyChangedWindowBase, IAct
         RenderContext.CullingFrustum = UseFrustumCulling ? viewFrustum : null;
         RenderContext.ShowHidden = ShowHidden;
         RenderContext.ObjectRenderMode = ObjectRenderMode;
-        RenderContext.UseVisibleSetOnly = UseVisibleSetOnly;
-        RenderContext.VisibleSetDistance = VisibleSetDistance;
-        RenderContext.ShowLights = ShowLights;
-        RenderContext.LightRenderDistance = LightRenderDistance;
-        RenderContext.ShowVolumes = ShowVolumes;
-        RenderContext.ShowVolumetrics = ShowVolumetrics;
+        RenderContext.RenderDistance = RenderDistance;
         RenderContext.TintVolumetricPreview = TintVolumetricPreview;
         RenderContext.OutlineSelectedVolumetrics = OutlineSelectedVolumetrics;
-        RenderContext.ShowEmitters = ShowEmitters;
-        RenderContext.ShowLocationActors = ShowLocationActors;
-        RenderContext.ShowSoundPositions = ShowSoundPositions;
-        RenderContext.ShowCinematicActors = ShowCinematicActors;
-        RenderContext.ShowDecalActors = ShowDecalActors;
         RenderContext.ShowStageNodes = ShowStageNodes;
         RenderContext.ShowStageCameras = ShowStageCameras;
         RenderContext.OutlinedHitID = ShowSelectionOutline && selectedActor is not null ? selectedActor.HitID : -1;
@@ -675,13 +666,11 @@ public partial class LevelEditor : TrackingNotifyPropertyChangedWindowBase, IAct
         return null;
     }
 
-    public void RemoveActor(ActorProxy actor, bool preserveVisibility = true)
+    public void RemoveActor(ActorProxy actor)
     {
         if (Actors.Remove(actor))
         {
             if (SelectedActor == actor) SelectedActor = null;
-            if (preserveVisibility) RenderContext.Visibility.VisibleActorKeys.Remove(actor.VisibilityKey);
-            else RenderContext.Visibility.ForgetActor(actor.VisibilityKey);
             actor.Detach();
             actor.OwningFile?.Actors.Remove(actor);
             RenderContext.RemoveActor(actor);
@@ -697,7 +686,6 @@ public partial class LevelEditor : TrackingNotifyPropertyChangedWindowBase, IAct
             actor.ResolveAttachment(Actors);
             actor.OwningFile?.Actors.Add(actor);
             RenderContext.AddActor(actor);
-            RegisterVisibleSetActors([actor]);
             if (sort)
             {
                 Actors.Sort(a => a.SortIndex);
@@ -710,7 +698,6 @@ public partial class LevelEditor : TrackingNotifyPropertyChangedWindowBase, IAct
     {
         if (Actors.Contains(view)) return;
         Actors.Add(view);
-        RegisterVisibleSetActors([view]);
         view.ResolveAttachment(Actors);
         view.OwningFile?.ReattachTo([view]);
         Actors.Sort(a => a.SortIndex);
@@ -723,7 +710,6 @@ public partial class LevelEditor : TrackingNotifyPropertyChangedWindowBase, IAct
     void IActorEditorContext.OnViewDetached(ActorProxy view)
     {
         if (!Actors.Remove(view)) return;
-        RenderContext.Visibility.VisibleActorKeys.Remove(view.VisibilityKey);
         if (SelectedActor == view) SelectedActor = null;
         view.Detach();
         //out of the scene (pending deletion), its light no longer lights it
@@ -773,6 +759,16 @@ public partial class LevelEditor : TrackingNotifyPropertyChangedWindowBase, IAct
         // Handle unmodified shortcuts after controls have had a chance to process the key.
         // Window InputBindings consume these keys even when a text editor has focus.
         if (e.Handled) return;
+        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.V)
+        {
+            if (Keyboard.FocusedElement is TextBoxBase or PasswordBox or ComboBox { IsEditable: true }) return;
+            if (ToggleSelectedActorVisibilityCommand.CanExecute(null))
+            {
+                if (!e.IsRepeat) ToggleSelectedActorVisibilityCommand.Execute(null);
+                e.Handled = true;
+            }
+            return;
+        }
         // Copy and paste, but not a text editor's
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.C or Key.V)
         {
@@ -780,13 +776,6 @@ public partial class LevelEditor : TrackingNotifyPropertyChangedWindowBase, IAct
             if (Keyboard.FocusedElement is TextBoxBase or PasswordBox or ComboBox { IsEditable: true }) return;
             // One copy per press, however long it's held. Ctrl+C with nothing selected is left to whatever else uses it
             if (e.IsRepeat || (e.Key is Key.C ? CopyActor(null) : PasteActor(null))) e.Handled = true;
-            return;
-        }
-        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.V
-            && Keyboard.FocusedElement is not TextBoxBase and not PasswordBox and not ComboBox { IsEditable: true })
-        {
-            if (!e.IsRepeat) ToggleSelectedActorVisibilityCommand.Execute(null);
-            e.Handled = true;
             return;
         }
         if (Keyboard.Modifiers != ModifierKeys.None) return;

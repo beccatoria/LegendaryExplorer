@@ -230,15 +230,12 @@ public class BioStageActorProxy : ActorProxy
     {
         base.Render(context, pass);
 
-        if (pass is not (RenderPass.Base or RenderPass.Hair))
+        if (pass != RenderPass.Base)
         {
             return;
         }
 
-        if (context.IsActorSelected(this))
-        {
-            RenderStageMarkers(context);
-        }
+        RenderStageMarkers(context);
 
         bool hasRenderableStageGeometry = Components.Any(c => c is BrushComponentProxy or StaticMeshComponentProxy or SkeletalMeshComponentProxy);
         if (hasRenderableStageGeometry)
