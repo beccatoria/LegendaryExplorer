@@ -13,7 +13,7 @@ public static class AssetDBArchive
         using var archive = new ZipArchive(destination, ZipArchiveMode.Create, leaveOpen: true);
         using (var forkStream = archive.CreateEntry($"MasterDB.{database.Game}_{AssetDatabaseWindow.dbCurrentBuild}.bin").Open())
             await Task.Run(() => BinaryConverter.Serialize(database, forkStream));
-        using (var upstreamStream = archive.CreateEntry($"MasterDB.{database.Game}_10.0.bin").Open())
-            await Task.Run(() => BinaryConverter.Serialize(AssetDBUpstreamV10.FromAssetDB(database), upstreamStream));
+        using (var upstreamStream = archive.CreateEntry($"MasterDB.{database.Game}_11.bin").Open())
+            await Task.Run(() => BinaryConverter.Serialize(AssetDBUpstreamV11.FromAssetDB(database), upstreamStream));
     }
 }

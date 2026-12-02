@@ -126,7 +126,7 @@ namespace LegendaryExplorer.Tools.AssetDatabase
         public List<AnimationRecord> Animations { get; set; } = new();
         public List<LegacyMeshRecordV9> Meshes { get; set; } = new();
         public List<LegacyParticleSysRecordV9> Particles { get; set; } = new();
-        public List<TextureRecord> Textures { get; set; } = new();
+        public List<LegacyTextureRecordV10> Textures { get; set; } = new();
         public List<GUIElement> GUIElements { get; set; } = new();
         public List<LegacyConversationV9> Conversations { get; set; } = new();
         public List<LegacyConvoLineV9> Lines { get; set; } = new();
@@ -151,7 +151,7 @@ namespace LegendaryExplorer.Tools.AssetDatabase
             db.Animations.AddRange(Animations ?? []);
             db.Meshes.AddRange((Meshes ?? []).Select(item => item.ToCurrent()));
             db.Particles.AddRange((Particles ?? []).Select(item => item.ToCurrent()));
-            db.Textures.AddRange(Textures ?? []);
+            db.Textures.AddRange((Textures ?? []).Select(item => item.ToCurrent()));
             db.GUIElements.AddRange(GUIElements ?? []);
             db.Conversations.AddRange((Conversations ?? []).Select(c => c.ToConversation()));
             db.Lines.AddRange((Lines ?? []).Select(l => l.ToConvoLine()));
@@ -178,7 +178,7 @@ namespace LegendaryExplorer.Tools.AssetDatabase
             legacy.Animations.AddRange(db.Animations ?? []);
             legacy.Meshes.AddRange((db.Meshes ?? []).Select(LegacyMeshRecordV9.FromCurrent));
             legacy.Particles.AddRange((db.Particles ?? []).Select(LegacyParticleSysRecordV9.FromCurrent));
-            legacy.Textures.AddRange(db.Textures ?? []);
+            legacy.Textures.AddRange((db.Textures ?? []).Select(LegacyTextureRecordV10.FromCurrent));
             legacy.GUIElements.AddRange(db.GUIElements ?? []);
             legacy.Conversations.AddRange((db.Conversations ?? []).Select(LegacyConversationV9.FromConversation));
             legacy.Lines.AddRange((db.Lines ?? []).Select(LegacyConvoLineV9.FromConvoLine));
@@ -770,6 +770,8 @@ namespace LegendaryExplorer.Tools.AssetDatabase
 
     public class TextureRecord : IAssetRecord
     {
+        public string InstancedFullPath { get; set; }
+        public string ClassName { get; set; }
         public string TextureName { get; set; }
 
         public string ParentPackage { get; set; }

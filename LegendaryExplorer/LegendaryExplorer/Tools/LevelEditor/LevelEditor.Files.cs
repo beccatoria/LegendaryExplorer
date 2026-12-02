@@ -223,6 +223,12 @@ public partial class LevelEditor
 
     private bool ConfirmCloseFiles(string question)
     {
+        //(what's saved in it reaches its level's uncommitted materials only once it closes)
+        if (IsMaterialEditing)
+        {
+            MessageBox.Show(this, MaterialEditingRefusal, "Material Editor is open");
+            return false;
+        }
         if (!CanChangeFiles) return false;
 
         var dirtyFiles = OpenFiles.Where(f => f.IsDirty || f.Package.IsModified).ToList();
@@ -257,11 +263,14 @@ public partial class LevelEditor
         Actors.Clear();
         foreach (var file in OpenFiles)
         {
+            ForgetMaterialsOf(file);
             file.Dispose();
             StopTrackingSave(file);
         }
         OpenFiles.Clear();
         SynchronizeViewportSelection();
+        //(nothing's left to draw in place of)
+        RenderContext.MaterialSubstitutes = new Dictionary<(IMEPackage Level, ExportEntry Material), MaterialSubstitute>();
         LinkedEdits.Clear();
         UnshadowedGeometry.Clear();
         HasAnyFileOpen = false;
@@ -271,11 +280,18 @@ public partial class LevelEditor
         _preEditSnapshot = null;
         //the chosen assets' packages nothing refers to, which an empty history didn't release: the previews' caches are empty now
         ReleaseUnused();
+        //(with no level open, no preview refresh runs to let them go)
+        ReleaseMaterialPackages(TakeRetiredMaterialPackages());
     }
 
     public async void CloseFile(OpenLevelFile file)
     {
         if (file is null || !OpenFiles.Contains(file) || IsBusy || PreviewRefreshInProgress) return;
+        if (IsMaterialEditing)
+        {
+            MessageBox.Show(this, MaterialEditingRefusal, "Material Editor is open");
+            return;
+        }
 
         LinkedEdits.RemoveSavedGroups();
         var group = LinkedEdits.GetLinkedFiles(file).ToList();
@@ -361,6 +377,7 @@ public partial class LevelEditor
             actor.Dispose();
         }
         RenderContext.RemoveLights(file.Lights);
+        ForgetMaterialsOf(file);
         RenderContext.ForgetLevel(file.Package);
 
         string filePath = file.FilePath;
@@ -368,6 +385,7 @@ public partial class LevelEditor
         StopTrackingSave(file);
         OpenFiles.Remove(file);
         PendingPreviewUpdates.Remove(file.Package);
+        RefreshMaterialSubstitutes();
         UnshadowedGeometry.Remove(file.Package);
         // Drops the cache's reference (and its update observer), so reopening the file without other users reads it from disk.
         // Kept if other open levels imported from it
@@ -396,6 +414,8 @@ public partial class LevelEditor
             UndoHistory.Clear();
             _preEditSnapshot = null;
             ReleaseUnused();
+            //(with no level open, no preview refresh runs to let them go)
+            ReleaseMaterialPackages(TakeRetiredMaterialPackages());
         }
         //(a dialog keeps dispatching, so it comes once the file's gone)
         if (errors.Count != 0) MessageBox.Show(this, string.Join("\n", errors), "Pending deletions");

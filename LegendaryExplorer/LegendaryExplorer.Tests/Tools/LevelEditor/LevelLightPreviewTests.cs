@@ -134,7 +134,7 @@ public class LevelLightPreviewTests
         : ModelPreviewMaterial<LEVertex>(context, export)
     {
         public bool Released { get; private set; }
-        protected override LegendaryExplorerCore.Unreal.Classes.MaterialInstanceConstantLevelEditor CreateMaterial(MeshRenderContext renderContext, ExportEntry entry)
+        protected override LegendaryExplorerCore.Unreal.Classes.MaterialInstanceConstantLevelEditor CreateMaterial(MeshRenderContext renderContext, ExportEntry entry, IMEPackage level)
             => new(entry, renderContext.PackageCache);
         public override void ReleasePendingShaders() { Released = true; proxy.CancelPendingShaderLoad(); }
         public override void RenderSection(ModelPreviewLOD<LEVertex> lod, ModelPreviewSection section, MeshRenderContext context) { }

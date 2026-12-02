@@ -7,7 +7,7 @@ namespace LegendaryExplorer.Tools.AssetDatabase;
 
 /// <summary>
 /// Frozen upstream Beta v10 wire layout. Do not add fork fields here: BinaryPack is positional.
-/// The v11 entry retains the complete fork data; this projection is for upstream's reader.
+/// Retained to verify old payloads. New archives write fork v12 and upstream v11 instead.
 /// </summary>
 public sealed class AssetDBUpstreamV10
 {
@@ -23,7 +23,7 @@ public sealed class AssetDBUpstreamV10
     public List<AnimationRecord> Animations { get; set; } = [];
     public List<MeshRecord> Meshes { get; set; } = [];
     public List<ParticleSysRecord> Particles { get; set; } = [];
-    public List<TextureRecord> Textures { get; set; } = [];
+    public List<LegacyTextureRecordV10> Textures { get; set; } = [];
     public List<GUIElement> GUIElements { get; set; } = [];
     public List<Conversation> Conversations { get; set; } = [];
     public List<UpstreamConvoLineV10> Lines { get; set; } = [];
@@ -44,7 +44,7 @@ public sealed class AssetDBUpstreamV10
         // Fork volume records are editing aids, not mesh assets upstream can use.
         Meshes = database.Meshes.Where(mesh => !mesh.IsVolume).ToList(),
         Particles = database.Particles.ToList(),
-        Textures = database.Textures.ToList(),
+        Textures = database.Textures.Select(LegacyTextureRecordV10.FromCurrent).ToList(),
         GUIElements = database.GUIElements.ToList(),
         Conversations = database.Conversations.ToList(),
         Lines = database.Lines.Select(line => new UpstreamConvoLineV10

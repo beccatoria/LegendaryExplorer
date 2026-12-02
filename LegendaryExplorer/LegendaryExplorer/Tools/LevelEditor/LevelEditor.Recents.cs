@@ -202,7 +202,7 @@ public partial class LevelEditor
             ViewState = CaptureCurrentViewState(),
             Game = Game,
             FilePaths = currentPaths,
-            ReadOnlyFilePaths = OpenFiles.Where(f => f.IsReadOnly).Select(f => f.FilePath).ToList(),
+            ReadOnlyFilePaths = OpenFiles.Where(f => f.IsMarkedReadOnly).Select(f => f.FilePath).ToList(),
             Camera = camera
         });
 
@@ -273,7 +273,7 @@ public partial class LevelEditor
 
         existing.Game = Game;
         existing.FilePaths = currentPaths;
-        existing.ReadOnlyFilePaths = OpenFiles.Where(f => f.IsReadOnly).Select(f => f.FilePath).ToList();
+        existing.ReadOnlyFilePaths = OpenFiles.Where(f => f.IsMarkedReadOnly).Select(f => f.FilePath).ToList();
         existing.ViewState = CaptureCurrentViewState();
         existing.Camera = CaptureRecentCamera();
         SaveRecentSets();

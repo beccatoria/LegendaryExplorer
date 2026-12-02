@@ -129,6 +129,8 @@ public partial class LevelEditor
         }
         if (!PendingPreviewUpdates.HasUpdates && !PreviewShaderPreparationRequested) return;
         PreviewRefreshInProgress = true;
+        // The material packages this refresh stops drawing from: those replaced before it remakes the meshes drawn from them
+        var replacedMaterialPreviews = TakeRetiredMaterialPackages();
         var watch = Stopwatch.StartNew();
         SceneViewer.SetShouldRender(false);
         SetBusy(PendingPreviewUpdates.HasUpdates ? "Refreshing preview..." : "Preparing lighting...");
@@ -166,6 +168,7 @@ public partial class LevelEditor
             ReevaluateActiveGroup();
             SynchronizeViewportSelection();
             ReleaseUnused();
+            ReleaseMaterialPackages(replacedMaterialPreviews);
             RenderContext.LightingMode = _lightingMode;
             PreviewRefreshInProgress = false;
             EndBusy();

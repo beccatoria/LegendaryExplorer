@@ -53,7 +53,8 @@ namespace LegendaryExplorer.Tools.AssetDatabase
         // v9.0: Textures now use .IsTexture() to get more texture class types. Add MaterialInstances to Materials.
         // v10.0: Meshes, materials and particle systems record their instanced full path, and materials their class and parent's path, for the Level Editor's asset pickers.
         // v11.0: Combine the asset-picker metadata with Remote Events and fork-specific catalog records.
-        public const string dbCurrentBuild = "11.0"; //If changes are made that invalidate old databases edit this.
+        // v12.0: Upstream v11 texture paths/classes, plus the complete fork catalog. Writes a separate upstream v11 entry.
+        public const string dbCurrentBuild = "12.0"; //If changes are made that invalidate old databases edit this.
 
         private int previousView { get; set; }
         private int _currentView;
@@ -533,6 +534,22 @@ namespace LegendaryExplorer.Tools.AssetDatabase
                         }
                         ms.Position = 0;
                         return DeserializeDB(ms, cancel);
+                    }
+
+                    // These versions have different positional payloads, even though both were called v11.
+                    if (archive.GetEntry($"MasterDB.{dbgame}_11.0.bin") is { } forkEleven)
+                    {
+                        using var payload = new MemoryStream();
+                        using (var stream = forkEleven.Open()) stream.CopyTo(payload);
+                        cancel.ThrowIfCancellationRequested();
+                        return BinaryConverter.Deserialize<AssetDBLegacyV11>(payload.ToArray()).ToAssetDB();
+                    }
+                    if (archive.GetEntry($"MasterDB.{dbgame}_11.bin") is { } upstreamEleven)
+                    {
+                        using var payload = new MemoryStream();
+                        using (var stream = upstreamEleven.Open()) stream.CopyTo(payload);
+                        cancel.ThrowIfCancellationRequested();
+                        return BinaryConverter.Deserialize<AssetDBUpstreamV11>(payload.ToArray()).ToAssetDB();
                     }
 
                     if (archive.Entries.FirstOrDefault(e => e.Name == $"MasterDB.{dbgame}_9.0.bin") is ZipArchiveEntry legacyEntry)
