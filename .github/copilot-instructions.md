@@ -16,4 +16,5 @@
 - The user has chosen the upstream's redesigned Level Editor layout with their custom tools restored; provide a guide to tool locations.
 - Category eyes control actor and helper display. Render distance controls preview display only; light-marker visibility does not disable level lighting. Visible Sets and the separate turbo multiplier have been removed at the user's request; use upstream camera momentum and Shift boost.
 - Preserve Ctrl+Shift+V for individual actor hiding and the View menu action to show all individually hidden actors. These editor-only hides persist per level file, independently of Visible Sets, categories and recent file combinations.
+- Use upstream's ordered multi-selection and transform widget (Ctrl+click toggles; Shift+click adds; last-selected actor is the pivot). Keep remembered transform groups and their numeric/nudge controls as extras. Do not reintroduce the old parallel selection or group-drag implementations.
 - When requesting human testing/functional checks, provide them in plain real-world language rather than coding language.

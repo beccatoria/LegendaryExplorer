@@ -102,7 +102,7 @@ public static class ActorCreation
                 ["BlockingVolume"] = "An invisible box that blocks players and physics",
                 ["TriggerVolume"] = "An invisible box that fires Kismet's Touched events",
                 ["BioTriggerVolume"] = "A trigger volume that can be disabled, or set to fire once (Enabled, OneShot)",
-                ["LightmassImportanceVolume"] = "Where a lighting bake spends its detail: bounced light is worked out finely inside it, coarsely outside. Nothing in game"
+                ["LightmassImportanceVolume"] = "Used by baking only: determines where bounced lighting should be calculated in detail. Use it to bound areas the player will see up-close."
             }
         },
         // Placed disabled, so that it changes nothing until it's set up: its class default's Settings override every setting (each bOverride_ is set) with
@@ -113,7 +113,7 @@ public static class ActorCreation
             InitialProperties = () => [new BoolProperty(false, "bEnabled")],
             Descriptions = new Dictionary<string, string>
             {
-                ["PostProcessVolume"] = "Changes post-processing (bloom, depth of field, color) for a camera inside it, once enabled (bEnabled). The highest Priority wins"
+                ["PostProcessVolume"] = "Changes post-processing (bloom, depth of field, color) for a camera inside it, once enabled (bEnabled). When volumes overlap the highest Priority wins."
             }
         },
         new(PlacementCategory.Effects, ["Emitter"],
@@ -288,7 +288,7 @@ public static class ActorCreation
         var info = GlobalUnrealObjectInfo.GetClassOrStructInfo(package.Game, className) is { pccPath: not null } known ? known : null;
         //the game's class, from the package that defines it
         string gameClassPath = info is null ? null : $"{Path.GetFileNameWithoutExtension(info.pccPath)}.{className}";
-        if (gameClassPath is not null && package.Imports.FirstOrDefault(i => i.IsClass && i.InstancedFullPath == gameClassPath) is { } import) return import;
+        if (gameClassPath is not null && package.FindEntry(gameClassPath) is ImportEntry { IsClass: true } import) return import;
         if (package.Exports.FirstOrDefault(e => e.IsClass && e.ObjectName.Instanced == className) is { } export) return export;
         if (info is null) return null;
         if (MEDirectories.GetBioGamePath(package.Game) is not { } bioGame)
@@ -347,7 +347,7 @@ public static class ActorCreation
         var registry = editor.RenderContext.Registry;
         var record = registry.CreateDraft(package, actorClass, registry.ProposeName(package, className),
             isSpline: recipe.IsSpline, isLoft: className == "SplineLoftActor");
-        var selection = editor.RenderContext.SelectedActor;
+        var selection = editor.RenderContext.SelectedActors.ToArray();
         ActorProxy draft = null;
         try
         {
@@ -364,7 +364,7 @@ public static class ActorCreation
             registry.Discard(record.Id);
             throw;
         }
-        return new PlaceAction(draft, selection);
+        return new PlaceAction([draft], selection);
     }
 
     /// <summary>
@@ -415,46 +415,49 @@ public static class ActorCreation
     }
 
     /// <summary>
-    /// A placed draft (or a copy, <see cref="ActorCloning"/>). Undoing it takes the draft out of the scene, which this step then holds; redoing it attaches
-    /// the same draft again. The draft is disposed once nothing holds it (<see cref="ActorProxy.RetainForHistory"/>) unless it's drawn
+    /// A placed draft, or copies (<see cref="ActorCloning"/>). Undoing it takes the drafts out of the scene, which this step then holds; redoing it
+    /// attaches the same drafts again. A draft is disposed once nothing holds it (<see cref="ActorProxy.RetainForHistory"/>) unless it's drawn
     /// </summary>
     internal sealed class PlaceAction : IUndoAction, IDisposable
     {
-        private readonly ActorProxy draft;
-        private readonly ActorProxy selection;
-        private readonly IDisposable retained;
+        private readonly ActorProxy[] drafts;
+        private readonly ActorProxy[] selection;
+        private readonly IDisposable[] retained;
         private readonly string description;
 
         /// <param name="description">What the step is called, if it isn't Place and the draft's name</param>
-        public PlaceAction(ActorProxy draft, ActorProxy selection, string description = null)
+        public PlaceAction(IReadOnlyList<ActorProxy> drafts, IReadOnlyList<ActorProxy> selection, string description = null)
         {
-            this.draft = draft;
-            this.selection = selection;
+            this.drafts = [.. drafts];
+            this.selection = selection is null ? [] : [.. selection];
             this.description = description;
-            retained = draft.RetainForHistory();
+            retained = [.. this.drafts.Select(d => d.RetainForHistory())];
         }
 
-        public string Description => description ?? $"Place {draft.ActorName}";
+        public string Description => description ?? $"Place {drafts[0].ActorName}";
         public IEnumerable<AssetReference> Assets => [];
-        public bool IsOrphaned => draft.IsDisposed;
-        public IReadOnlyCollection<ActorId> Subjects => [draft.Id];
+        public bool IsOrphaned => drafts.Any(d => d.IsDisposed);
+        public IReadOnlyCollection<ActorId> Subjects => [.. drafts.Select(d => d.Id)];
 
         public void Undo()
         {
-            using var edit = new SceneEdit(draft.Editor);
-            edit.Detach(draft);
+            using var edit = new SceneEdit(drafts[0].Editor);
+            edit.Detach(drafts);
             edit.Reselect(selection);
             edit.Complete();
         }
 
         public void Redo()
         {
-            using var edit = new SceneEdit(draft.Editor);
-            edit.Attach(draft);
-            edit.Select(draft);
+            using var edit = new SceneEdit(drafts[0].Editor);
+            edit.Attach(drafts);
+            edit.Select(drafts);
             edit.Complete();
         }
 
-        public void Dispose() => retained.Dispose();
+        public void Dispose()
+        {
+            foreach (var handle in retained) handle.Dispose();
+        }
     }
 }

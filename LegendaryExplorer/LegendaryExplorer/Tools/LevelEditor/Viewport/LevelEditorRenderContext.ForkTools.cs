@@ -8,11 +8,9 @@ namespace LegendaryExplorer.Tools.LevelEditor;
 public partial class LevelEditorRenderContext
 {
 
-    public EditorSelectionState Selection { get; } = new();
     internal EditorActorVisibility IndividualVisibility { get; set; } = new();
     public event Action<ActorProxy> FocusActor;
     public event Action<BioStageOverlayMarker> SelectBioStageMarker;
-    public bool LastActorSelectionWasAdditive { get; private set; }
     public BioStageOverlayMarker SelectedBioStageMarker { get; set; }
 
     internal void RefreshStageMarkerHitProxies(BioStageActorProxy stage, IReadOnlyCollection<BioStageOverlayMarker> previous)
@@ -90,6 +88,5 @@ public partial class LevelEditorRenderContext
     {
         _lastLeftClickedActor = null;
         _lastLeftClickTimestamp = 0;
-        LastActorSelectionWasAdditive = false;
     }
 }

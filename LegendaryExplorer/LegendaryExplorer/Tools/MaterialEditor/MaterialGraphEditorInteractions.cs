@@ -72,7 +72,7 @@ public partial class MaterialGraphEditor
     private QuickAddSession quickAddSession;
     //the session the quick-add popup was last opened for, which its closing ends (not one opened since)
     private QuickAddSession openedQuickAddSession;
-    private Dictionary<string, (int Inputs, int Outputs)> expressionPinCounts;
+    private Dictionary<string, (int Inputs, int Outputs, bool FirstInputIsDirect, bool PrimaryOutputSupportsDirect)> expressionPinCounts;
     private List<MaterialGraphWire> cuttingBatch;
     private WireDragPending wireDragPending;
     private WireReconnectSession wireReconnectActive;
@@ -304,7 +304,7 @@ public partial class MaterialGraphEditor
             _ => "Add Expression"
         };
 
-        bool showPaste = session.Mode == QuickAddMode.EmptyCanvas && MaterialGraphClipboard.HasContent;
+        bool showPaste = session.Mode == QuickAddMode.EmptyCanvas && MaterialGraphClipboard.CanPasteInto(document.Game);
         QuickAddPasteButton.Visibility = showPaste ? Visibility.Visible : Visibility.Collapsed;
         if (showPaste)
         {
@@ -482,6 +482,18 @@ public partial class MaterialGraphEditor
             Status.Text = "The pin changed while the list was open, so nothing was added.";
             return;
         }
+        // Validate before mutating the document so a rejected connection never detaches live views from Draft
+        using var validationProbe = CreateProbeNode(new MaterialGraphDocument.Node(1, 0, className, []));
+        if (sourcePin.IsInput)
+        {
+            if (validationProbe.Outputs.Count > 0 && RejectUnsupportedDirectOutput(sourcePin.Input, validationProbe.Outputs[0]))
+                return;
+        }
+        else if (validationProbe.Inputs.Count > 0 && RejectUnsupportedDirectOutput(validationProbe.Inputs[0].Input, sourcePin))
+        {
+            return;
+        }
+
         var before = document.Snapshot();
         Point placement = sourcePin.IsInput
             ? graphLocation - new Vector(180, 35)
@@ -494,13 +506,12 @@ public partial class MaterialGraphEditor
             if (probe.Outputs.Count > 0)
             {
                 var output = probe.Outputs[0];
-                MaterialGraphDocument.Connect(sourcePin.Input, created.Id, output.Index, output.Mask);
+                MaterialGraphDocument.Connect(sourcePin.Input, created.Id, output.Index, output.Mask, document.Game);
             }
         }
-        else
+        else if (probe.Inputs.Count > 0)
         {
-            if (probe.Inputs.Count > 0)
-                MaterialGraphDocument.Connect(probe.Inputs[0].Input, sourcePin.Owner.Node.Id, sourcePin.Index, sourcePin.Mask);
+            MaterialGraphDocument.Connect(probe.Inputs[0].Input, sourcePin.Owner.Node.Id, sourcePin.Index, sourcePin.Mask, document.Game);
         }
         RecordEdit(before, created.Id);
     }
@@ -512,9 +523,11 @@ public partial class MaterialGraphEditor
         {
             candidates = session.Mode switch
             {
-                QuickAddMode.FromPin when !session.SourcePin.IsInput => candidates.Where(item => GetPinCounts(item.ClassName).Inputs > 0),
-                QuickAddMode.FromPin when session.SourcePin.IsInput => candidates.Where(item => GetPinCounts(item.ClassName).Outputs > 0),
-                QuickAddMode.InsertOnWire => candidates.Where(item => CanInsertOnWire(item.ClassName)),
+                QuickAddMode.FromPin when !session.SourcePin.IsInput => candidates.Where(item =>
+                    GetPinCounts(item.ClassName) is { Inputs: > 0 } pins && (!pins.FirstInputIsDirect || IsSupportedDirectOutput(session.SourcePin))),
+                QuickAddMode.FromPin when session.SourcePin.IsInput => candidates.Where(item =>
+                    GetPinCounts(item.ClassName) is { Outputs: > 0 } pins && (!session.SourcePin.Input.IsDirectReference || pins.PrimaryOutputSupportsDirect)),
+                QuickAddMode.InsertOnWire => candidates.Where(item => CanInsertOnWire(item.ClassName, session.TargetWire.From, session.TargetWire.To.Input.IsDirectReference)),
                 _ => candidates
             };
         }
@@ -557,18 +570,22 @@ public partial class MaterialGraphEditor
         return qi == query.Length;
     }
 
-    private (int Inputs, int Outputs) GetPinCounts(string className)
+    private (int Inputs, int Outputs, bool FirstInputIsDirect, bool PrimaryOutputSupportsDirect) GetPinCounts(string className)
     {
-        expressionPinCounts ??= new Dictionary<string, (int, int)>(StringComparer.Ordinal);
+        expressionPinCounts ??= new Dictionary<string, (int, int, bool, bool)>(StringComparer.Ordinal);
         if (expressionPinCounts.TryGetValue(className, out var counts)) return counts;
         using var probe = CreateProbeNode(new MaterialGraphDocument.Node(1, 0, className, []));
-        return expressionPinCounts[className] = (probe.Inputs.Count, probe.Outputs.Count);
+        bool firstInputIsDirect = probe.Inputs.Count > 0 && probe.Inputs[0].Input.IsDirectReference;
+        bool primaryOutputSupportsDirect = probe.Outputs.Count > 0 && IsSupportedDirectOutput(probe.Outputs[0]);
+        return expressionPinCounts[className] = (probe.Inputs.Count, probe.Outputs.Count, firstInputIsDirect, primaryOutputSupportsDirect);
     }
 
-    private bool CanInsertOnWire(string className)
+    private bool CanInsertOnWire(string className, MaterialGraphPin upstream = null, bool targetIsDirect = false)
     {
-        var (inputs, outputs) = GetPinCounts(className);
-        return inputs > 0 && outputs > 0;
+        var (inputs, outputs, firstInputIsDirect, primaryOutputSupportsDirect) = GetPinCounts(className);
+        return inputs > 0 && outputs > 0 &&
+            (upstream == null || !firstInputIsDirect || IsSupportedDirectOutput(upstream)) &&
+            (!targetIsDirect || primaryOutputSupportsDirect);
     }
 
     private MaterialGraphNode CreateProbeNode(MaterialGraphDocument.Node node) =>
@@ -639,12 +656,18 @@ public partial class MaterialGraphEditor
             return;
         }
 
+        // Validate before mutating the document so a rejected insert never detaches live views from Draft
+        using var validationProbe = CreateProbeNode(new MaterialGraphDocument.Node(1, 0, className, []));
+        if (RejectUnsupportedDirectOutput(validationProbe.Inputs[0].Input, wire.From) ||
+            RejectUnsupportedDirectOutput(wire.To.Input, validationProbe.Outputs[0]))
+            return;
+
         var before = document.Snapshot();
         var created = document.Add(className, graphLocation - new Vector(80, 35));
         // (CanInsertOnWire: it has both)
         using var probe = CreateProbeNode(created);
-        MaterialGraphDocument.Connect(probe.Inputs[0].Input, wire.From.Owner.Node.Id, wire.From.Index, wire.From.Mask);
-        MaterialGraphDocument.Connect(wire.To.Input, created.Id, probe.Outputs[0].Index, probe.Outputs[0].Mask);
+        MaterialGraphDocument.Connect(probe.Inputs[0].Input, wire.From.Owner.Node.Id, wire.From.Index, wire.From.Mask, document.Game);
+        MaterialGraphDocument.Connect(wire.To.Input, created.Id, probe.Outputs[0].Index, probe.Outputs[0].Mask, document.Game);
         RecordEdit(before, created.Id);
     }
 
@@ -661,9 +684,11 @@ public partial class MaterialGraphEditor
             Status.Text = "Connect an output to an input without creating a cycle.";
             return;
         }
+        if (RejectUnsupportedDirectOutput(toInput.Input, existing.From))
+            return;
         var before = document.Snapshot();
-        MaterialGraphDocument.Connect(fromInput.Input, 0, 0, 0);
-        MaterialGraphDocument.Connect(toInput.Input, existing.From.Owner.Node.Id, existing.From.Index, existing.From.Mask);
+        MaterialGraphDocument.Connect(fromInput.Input, 0, 0, 0, document.Game);
+        MaterialGraphDocument.Connect(toInput.Input, existing.From.Owner.Node.Id, existing.From.Index, existing.From.Mask, document.Game);
         RecordEdit(before, toInput.Owner.Node.Id);
     }
 
@@ -799,9 +824,11 @@ public partial class MaterialGraphEditor
                 Status.Text = "Connect an output to an input without creating a cycle.";
                 return;
             }
+            if (RejectUnsupportedDirectOutput(target.Input, wire.From))
+                return;
             var before = document.Snapshot();
-            MaterialGraphDocument.Connect(wire.To.Input, 0, 0, 0);
-            MaterialGraphDocument.Connect(target.Input, wire.From.Owner.Node.Id, wire.From.Index, wire.From.Mask);
+            MaterialGraphDocument.Connect(wire.To.Input, 0, 0, 0, document.Game);
+            MaterialGraphDocument.Connect(target.Input, wire.From.Owner.Node.Id, wire.From.Index, wire.From.Mask, document.Game);
             RecordEdit(before, target.Owner.Node.Id);
         }
         else
@@ -812,8 +839,10 @@ public partial class MaterialGraphEditor
                 Status.Text = "Connect an output to an input without creating a cycle.";
                 return;
             }
+            if (RejectUnsupportedDirectOutput(wire.To.Input, target))
+                return;
             var before = document.Snapshot();
-            MaterialGraphDocument.Connect(wire.To.Input, target.Owner.Node.Id, target.Index, target.Mask);
+            MaterialGraphDocument.Connect(wire.To.Input, target.Owner.Node.Id, target.Index, target.Mask, document.Game);
             RecordEdit(before, wire.To.Owner.Node.Id);
         }
     }
@@ -880,6 +909,11 @@ public partial class MaterialGraphEditor
     internal void PasteNodes(Point? graphOrigin = null)
     {
         if (!CanEditGraph || !MaterialGraphClipboard.HasContent) return;
+        if (!MaterialGraphClipboard.CanPasteInto(document.Game))
+        {
+            Status.Text = $"The copied expressions couldn't be pasted. {MaterialGraphClipboard.CrossGamePasteMessage(MaterialGraphClipboard.Current.Game, document.Game)}";
+            return;
+        }
         Point origin;
         if (graphOrigin is { } given)
         {

@@ -82,7 +82,7 @@ public class IndividualActorVisibilityTests
                 editor.AddActor(first);
                 editor.AddActor(second);
                 editor.SelectedActor = first;
-                firstFile.IsReadOnly = true;
+                firstFile.SetReadOnlyDirect(true);
                 Assert.IsTrue(editor.ToggleSelectedActorVisibilityCommand.CanExecute(null), "Read-only packages may still be hidden in the viewport.");
                 Assert.IsTrue(editor.RenderContext.IsActorVisible(first));
                 editor.ToggleSelectedActorVisibilityCommand.Execute(null);

@@ -88,8 +88,11 @@ public partial class ActorPreviewControl : ExportLoaderControl, IActorEditorCont
         RenderContext.UseGameShaders = _useGameShaders;
     }
 
+    private readonly Action<RenderPass> renderActor;
+
     public ActorPreviewControl() : base("Actor Preview")
     {
+        renderActor = pass => _actor?.Render(RenderContext, pass);
         DataContext = this;
         InitializeComponent();
         SceneViewer.Context = RenderContext;
@@ -140,7 +143,11 @@ public partial class ActorPreviewControl : ExportLoaderControl, IActorEditorCont
 
     private void OnRenderScene(object sender, EventArgs e)
     {
-        ActorPreviewRenderPipeline.Render(RenderContext, _actor is null ? [] : [_actor], ShowCollision);
+        Span<RenderPass> passes = ShowCollision
+            ? [RenderPass.Base, RenderPass.Hair, RenderPass.Lighting, RenderPass.Decals, RenderPass.Translucent, RenderPass.Collision]
+            : [RenderPass.Base, RenderPass.Hair, RenderPass.Lighting, RenderPass.Decals, RenderPass.Translucent];
+        RenderContext.RenderPasses(passes, renderActor);
+        RenderContext.DrawUI();
     }
 
     /// <summary>
@@ -196,7 +203,7 @@ public partial class ActorPreviewControl : ExportLoaderControl, IActorEditorCont
     {
         if (_actor is not null)
         {
-            RenderContext.UnloadActors([_actor]);
+            RenderContext.RemoveActors([_actor]);
             _actor.Dispose();
             _actor = null;
         }

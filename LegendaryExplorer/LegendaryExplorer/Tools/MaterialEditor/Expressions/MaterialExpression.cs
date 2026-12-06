@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using LegendaryExplorerCore.Packages;
 using LegendaryExplorerCore.Unreal;
 
 namespace LegendaryExplorer.Tools.MaterialEditor.Expressions;
@@ -26,6 +27,12 @@ internal abstract class MaterialExpression(MaterialGraphDocument.Node node, Mate
         Inputs.Add(new(this, name, new(Node, name, name, "ExpressionInput", value)));
     }
 
+    protected void AddDirectInput(string name)
+    {
+        var value = Node.Properties.GetProp<Property>(name) as ObjectProperty;
+        Inputs.Add(new(this, name, new(Node, name, name, MaterialGraphDocument.DirectExpressionType, null, DirectValue: value)));
+    }
+
     protected MaterialFloatEditor FloatField(string property, string serialized = null) =>
         new(this, MaterialGraphPropertyEditor.Template(this, serialized ?? property)) { PropertyName = property };
     protected MaterialIntegerEditor IntegerField(string property) =>
@@ -41,7 +48,7 @@ internal abstract class MaterialExpression(MaterialGraphDocument.Node node, Mate
     protected MaterialColorEditor FlatColorField(bool alpha) =>
         new(this, new StructProperty("LinearColor", [], "Value", true), flat: true, hasAlpha: alpha) { PropertyName = "Value" };
     protected MaterialTextureEditor TextureField(string property, string declaredClass) =>
-        new(this, MaterialGraphPropertyEditor.Template(this, property), MaterialReferenceRequirement.For(Node.ClassName, property, declaredClass))
+        new(this, MaterialGraphPropertyEditor.Template(this, property), MaterialReferenceRequirement.For(Node.ClassName, property, declaredClass, Context.Package?.Game ?? MEGame.LE3))
         { PropertyName = property };
 }
 

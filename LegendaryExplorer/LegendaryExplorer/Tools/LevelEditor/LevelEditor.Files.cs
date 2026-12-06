@@ -156,7 +156,7 @@ public partial class LevelEditor
             openFile.Actors.AddRange(sorted);
             OpenFiles.Add(openFile);
             HasAnyFileOpen = true;
-            Actors.AddRange(sorted);
+            MutateActors(() => Actors.AddRange(sorted));
             RenderContext.LoadActors(sorted);
             published = true;
             loadResources.Commit();
@@ -184,7 +184,6 @@ public partial class LevelEditor
 
             UpdateTitle();
             ReevaluateActiveGroup();
-            SynchronizeViewportSelection();
         }
         finally
         {
@@ -195,7 +194,7 @@ public partial class LevelEditor
                     foreach (var actor in preparedActors)
                     {
                         Actors.Remove(actor);
-                        RenderContext.RemoveActor(actor);
+                        RenderContext.RemoveActors([actor]);
                         actor.Dispose();
                     }
                 OpenFiles.Remove(openFile);
@@ -209,7 +208,6 @@ public partial class LevelEditor
                 RenderContext.PackageCache.StopUsingPackage(pcc.FilePath);
                 if (OpenFiles.Count == 0) Game = MEGame.Unknown;
                 ReevaluateActiveGroup();
-                SynchronizeViewportSelection();
             }
         }
     }
@@ -250,8 +248,8 @@ public partial class LevelEditor
         PersistCurrentRecentViewState();
         CancelViewportDrag();
         Game = MEGame.Unknown;
-        // Through SelectActor, so that the details panes stop showing (and offering to select) the closed levels' actors
-        SelectActor(null, false);
+        // Through ClearSelection, so that the details panes stop showing (and offering to select) the closed levels' actors
+        ClearSelection();
         ActiveTransformGroup = null;
         SelectedBioStageMarker = null;
         PendingLightEdits.Clear();
@@ -260,7 +258,7 @@ public partial class LevelEditor
         PreviewShaderPreparationRequested = false;
         ForgetCaptureViews();
         RenderContext.UnloadLevel();
-        Actors.Clear();
+        MutateActors(() => Actors.Clear());
         foreach (var file in OpenFiles)
         {
             ForgetMaterialsOf(file);
@@ -268,7 +266,6 @@ public partial class LevelEditor
             StopTrackingSave(file);
         }
         OpenFiles.Clear();
-        SynchronizeViewportSelection();
         //(nothing's left to draw in place of)
         RenderContext.MaterialSubstitutes = new Dictionary<(IMEPackage Level, ExportEntry Material), MaterialSubstitute>();
         LinkedEdits.Clear();
@@ -298,10 +295,12 @@ public partial class LevelEditor
         if (group.Count > 1)
         {
             string names = string.Join("\n", group.Select(f => f.FileName));
+            //(saving commits first, which empties the history anyway)
+            string historyNote = HistoryDependsOn(group) ? " The undo history has changes to them, so this clears the whole undo and redo history." : "";
             var result = MessageBox.Show(this,
                 $"Unsaved changes link these files:\n{names}\n\n" +
                 $"Yes: Commit and save all linked files, then close {file.FileName}.\n" +
-                "No: Close all listed files without saving, including their uncommitted changes.\nCancel: Keep all files open.",
+                $"No: Close all listed files without saving, including their uncommitted changes.{historyNote}\nCancel: Keep all files open.",
                 "Linked file edits", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
             var choice = result switch
             {
@@ -343,39 +342,48 @@ public partial class LevelEditor
             return;
         }
 
-        if (file.IsDirty)
-        {
-            var result = MessageBox.Show(this,
-                $"{file.FileName} has uncommitted changes. Close anyway?",
-                "Unsaved Changes", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-            if (result != MessageBoxResult.Yes) return;
-        }
-        else if (file.Package.IsModified && file.Package.Users.Count <= 1)
-        {
-            var result = MessageBox.Show(this,
-                $"{file.FileName} has unsaved changes. Close anyway?",
-                "Unsaved Changes", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-            if (result != MessageBoxResult.Yes) return;
-        }
+        // One question, which says what closing it loses: its changes, and the history if it has changes to it (CloseFileCore clears it then)
+        bool clearsHistory = HistoryDependsOn([file]);
+        string unsaved = file.IsDirty ? "uncommitted changes" : file.Package.IsModified && file.Package.Users.Count <= 1 ? "unsaved changes" : null;
+        string question = unsaved is not null
+            ? $"{file.FileName} has {unsaved}.{(clearsHistory ? " The undo history has changes to it too, and closing it clears the whole undo and redo history." : "")}\n\nClose anyway?"
+            : clearsHistory ? $"The undo history has changes to {file.FileName}. Closing it clears the whole undo and redo history.\n\nClose anyway?"
+            : null;
+        if (question is not null && MessageBox.Show(this, question, unsaved is not null ? "Unsaved Changes" : "Clear undo history", MessageBoxButton.YesNo,
+                MessageBoxImage.Warning, clearsHistory ? MessageBoxResult.No : MessageBoxResult.Yes) != MessageBoxResult.Yes) return;
 
         CloseFileCore(file);
     }
 
+    private bool HistoryDependsOn(IReadOnlyCollection<OpenLevelFile> files) => DependsOn(UndoHistory.Steps, files, RenderContext.Registry);
+
+    /// <summary>
+    /// Whether one of <paramref name="steps"/> edits one of <paramref name="files"/> (<see cref="IFileUndoAction"/>) or one of their actors, or doesn't say
+    /// which actors it edits. Closing a file orphans its steps, and pruning just those would make their effects permanent under the steps beyond them, which
+    /// were recorded against what came before (<see cref="UndoHistory.RemoveOrphaned"/>), so the whole history goes instead
+    /// </summary>
+    internal static bool DependsOn(IEnumerable<IUndoAction> steps, IReadOnlyCollection<OpenLevelFile> files, ActorRegistry registry)
+    {
+        var packages = files.Select(f => f.Package).ToHashSet();
+        // (one that's orphaned already is pruned whatever's closed, as is one whose actor is no longer known)
+        return steps.Where(step => !step.IsOrphaned).Any(step => step is IFileUndoAction fileStep
+            ? files.Contains(fileStep.File)
+            : step.Subjects is not { } subjects || subjects.Any(id => registry[id] is { } record && packages.Contains(record.Package)));
+    }
+
     private void CloseFileCore(OpenLevelFile file)
     {
+        //what CloseFile asked about
+        if (HistoryDependsOn([file])) UndoHistory.Clear();
         if (OpenFiles.Count == 1) PersistCurrentRecentViewState();
         CancelViewportDrag();
+        var actors = file.Actors.ToArray();
+        var actorSet = actors.ToHashSet();
+        RemoveFromSelection(actorSet);
+        MutateActors(() => Actors.ReplaceAll([.. Actors.Where(a => !actorSet.Contains(a))]));
+        RenderContext.RemoveActors(actors);
+        foreach (var actor in actors) actor.Dispose();
         if (SelectedBioStageMarker?.Owner?.OwningFile == file) SelectedBioStageMarker = null;
-        if (SelectedActor is not null && file.Actors.Contains(SelectedActor))
-        {
-            SelectedActor = null;
-        }
-        foreach (var actor in file.Actors)
-        {
-            Actors.Remove(actor);
-            RenderContext.RemoveActor(actor);
-            actor.Dispose();
-        }
         RenderContext.RemoveLights(file.Lights);
         ForgetMaterialsOf(file);
         RenderContext.ForgetLevel(file.Package);
@@ -392,7 +400,7 @@ public partial class LevelEditor
         RenderContext.PackageCache.StopUsingPackage(filePath);
         //reopening it starts new actors, even if the package object is shared and comes back
         RenderContext.Registry.Forget(file.Package);
-        //its actors' undo steps went with them, and so do the deletions made with them in other files
+        //the deletions made with its actors in other files go with them (no step depends on them now: see above)
         List<string> errors = [];
         CancelDeletions([], errors);
         UndoHistory.RemoveOrphaned();
@@ -402,7 +410,7 @@ public partial class LevelEditor
         UpdateGlobalDirtyState();
         UpdateTitle();
         ReevaluateActiveGroup();
-        SynchronizeViewportSelection();
+        SyncOutlinerSelection();
 
         if (OpenFiles.Count == 0)
         {
@@ -419,6 +427,40 @@ public partial class LevelEditor
         }
         //(a dialog keeps dispatching, so it comes once the file's gone)
         if (errors.Count != 0) MessageBox.Show(this, string.Join("\n", errors), "Pending deletions");
+    }
+
+    internal void RecordFileReadOnlyChange(OpenLevelFile file, bool newReadOnly)
+    {
+        var action = new FileReadOnlyAction(this, file, file.IsMarkedReadOnly, newReadOnly);
+        action.Redo();
+        UndoHistory.Push(action);
+    }
+
+    /// <summary>A step that edits a file as a whole rather than its actors, which closing the file orphans (<see cref="HistoryDependsOn"/>)</summary>
+    internal interface IFileUndoAction : IUndoAction
+    {
+        OpenLevelFile File { get; }
+    }
+
+    private sealed class FileReadOnlyAction(LevelEditor owner, OpenLevelFile file, bool before, bool after) : IFileUndoAction
+    {
+        public OpenLevelFile File => file;
+        public string Description => after ? $"Make {file.FileName} read-only" : $"Make {file.FileName} writable";
+        public IEnumerable<AssetReference> Assets => [];
+        public bool IsOrphaned => file.IsDisposed;
+        // Every one of the file's actors, drawn or held by the history out of the scene: making it read-only needs them to have nothing to commit, so a
+        // step of theirs that's pruned takes this one too, and this one pruned takes the steps of theirs beyond it, which a file left as it is couldn't take
+        // back. Not every actor (null), which would take every step beyond it, whatever file they're in
+        public IReadOnlyCollection<ActorId> Subjects => [.. file.Actors.Concat(file.RetainedActors).Select(a => a.Id).Distinct()];
+
+        public void Undo() => Apply(before);
+        public void Redo() => Apply(after);
+
+        private void Apply(bool value)
+        {
+            if (!owner.OpenFiles.Contains(file)) throw new InvalidOperationException($"{file.FileName} isn't open.");
+            file.SetReadOnlyDirect(value);
+        }
     }
 
     public void CloseFileByName(string fileName)
@@ -525,7 +567,7 @@ public partial class LevelEditor
         {
             // For multi-file, Save As saves all files to a chosen directory
             // For simplicity, just save the selected actor's file, or the first file
-            fileToSave = SelectedActor?.OwningFile ?? OpenFiles[0];
+            fileToSave = PrimarySelectedActor?.OwningFile ?? OpenFiles[0];
         }
 
         if (fileToSave.IsDirty)

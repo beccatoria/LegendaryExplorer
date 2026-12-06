@@ -186,85 +186,62 @@ public class GroupTransformEditTests
     }
 
     [TestMethod]
-    public void GroupDrag_RepeatedUpdatesUseOriginalSnapshotsAndOneBatchUndo()
+    public void Widget_CompletedGroupMoveIsOneUndoStepAndCancelRestoresEverything()
     {
-        using var package = MEPackageHandler.CreateMemoryEmptyPackage("GroupDrag.pcc", MEGame.LE3);
-        using var lead = CreateActor(package, "Lead");
+        using var package = MEPackageHandler.CreateMemoryEmptyPackage("UpstreamDrag.pcc", MEGame.LE3);
+        using var first = CreateActor(package, "First");
         using var pivot = CreateActor(package, "Pivot");
-        using var readOnly = CreateActor(package, "ReadOnly", false);
-        lead.Location = new Vector3(20, 0, 0);
-        pivot.Location = new Vector3(10, 0, 0);
-        var leadBefore = lead.SnapshotTransform();
+        first.Location = new Vector3(10, 0, 0);
+        pivot.Location = new Vector3(20, 0, 0);
+        var firstBefore = first.SnapshotTransform();
         var pivotBefore = pivot.SnapshotTransform();
-        var drag = new GroupTransformDrag(pivot, [lead, pivot, lead, readOnly], _ => true);
-        pivot.Location += new Vector3(5, 0, 0);
-        drag.Update(pivot.SnapshotTransform(), "Drag");
-        Assert.AreEqual(new Vector3(25, 0, 0), lead.Location);
-        pivot.Location += new Vector3(5, 0, 0);
-        drag.Update(pivot.SnapshotTransform(), "Drag");
-        Assert.AreEqual(new Vector3(30, 0, 0), lead.Location);
-        Assert.AreEqual(Vector3.Zero, readOnly.Location);
+        var widget = new Widget();
+        widget.SetTargets([first, pivot], pivot);
         var history = new UndoHistory();
-        history.Push(drag.Update(pivot.SnapshotTransform(), "Drag"));
+        int completions = 0;
+        widget.OnDragComplete = changes => { completions++; history.Push(new MultiTransformAction(changes, "Drag")); };
+        widget.BeginDrag(0, 0);
+        widget.DragBy(null, new Vector3(5, 0, 0));
+        widget.DragBy(null, new Vector3(10, 0, 0));
+        widget.EndDrag();
+        widget.EndDrag();
+        Assert.AreEqual(1, completions);
+        Assert.AreEqual(new Vector3(20, 0, 0), first.Location);
+        Assert.AreEqual(new Vector3(30, 0, 0), pivot.Location);
         history.Undo();
-        Assert.AreEqual(leadBefore, lead.SnapshotTransform());
+        Assert.AreEqual(firstBefore, first.SnapshotTransform());
         Assert.AreEqual(pivotBefore, pivot.SnapshotTransform());
         Assert.IsFalse(history.CanUndo);
         history.Redo();
-        Assert.AreEqual(new Vector3(30, 0, 0), lead.Location);
-        Assert.AreEqual(new Vector3(20, 0, 0), pivot.Location);
-    }
-
-    [TestMethod]
-    public void GroupDrag_RotationScaleAndReturnToStartDoNotCompound()
-    {
-        using var package = MEPackageHandler.CreateMemoryEmptyPackage("GroupDrag.pcc", MEGame.LE3);
-        using var pivot = CreateActor(package, "Pivot");
-        using var member = CreateActor(package, "Member");
-        member.Location = new Vector3(10, 0, 0);
-        member.DrawScale = 3;
-        member.DrawScale3D = new Vector3(2, 3, 4);
-        var before = pivot.SnapshotTransform();
-        var memberBefore = member.SnapshotTransform();
-        var drag = new GroupTransformDrag(pivot, [pivot, member], _ => true);
-        pivot.Rotation = new Rotator(0, 16384, 0);
-        pivot.DrawScale = 2;
-        pivot.DrawScale3D = new Vector3(2, 1, 1);
-        drag.Update(pivot.SnapshotTransform(), "Drag");
-        Assert.IsTrue(Vector3.Distance(new Vector3(0, 10, 0), member.Location) < 0.001f);
-        Assert.AreEqual(6f, member.DrawScale);
-        Assert.AreEqual(new Vector3(4, 3, 4), member.DrawScale3D);
-        pivot.Rotation = new Rotator(0, 32768, 0);
-        pivot.DrawScale = 3;
-        pivot.DrawScale3D = new Vector3(3, 1, 1);
-        drag.Update(pivot.SnapshotTransform(), "Drag");
-        Assert.IsTrue(Vector3.Distance(new Vector3(-10, 0, 0), member.Location) < 0.001f);
-        Assert.AreEqual(9f, member.DrawScale);
-        Assert.AreEqual(new Vector3(6, 3, 4), member.DrawScale3D);
-        pivot.RestoreTransform(before);
-        drag.Update(before, "Drag");
-        Assert.AreEqual(memberBefore, member.SnapshotTransform());
-    }
-
-    [TestMethod]
-    public void Widget_EndDragNotifiesCompletionEvenWhenReturnedToStart()
-    {
-        using var package = MEPackageHandler.CreateMemoryEmptyPackage("GroupDrag.pcc", MEGame.LE3);
-        using var actor = CreateActor(package, "Pivot");
-        var widget = new Widget { Attach = actor };
-        int starts = 0, completions = 0;
-        widget.OnDragStart = pivot => { Assert.AreSame(actor, pivot); starts++; };
-        widget.OnDragComplete = (pivot, before, after) =>
-        {
-            Assert.AreEqual(before, after);
-            completions++;
-        };
         widget.BeginDrag(0, 0);
-        widget.EndDrag();
-        widget.EndDrag();
-        Assert.AreEqual(1, starts);
+        widget.DragBy(null, new Vector3(50, 0, 0));
+        widget.EndDrag(DragEndReason.Cancelled);
+        Assert.AreEqual(new Vector3(20, 0, 0), first.Location);
+        Assert.AreEqual(new Vector3(30, 0, 0), pivot.Location);
         Assert.AreEqual(1, completions);
+    }
+
+    [TestMethod]
+    public void Widget_ReturningToStartDoesNotCreateUndoAndReadOnlyMemberBlocksWholeGroup()
+    {
+        using var package = MEPackageHandler.CreateMemoryEmptyPackage("UpstreamDrag.pcc", MEGame.LE3);
+        using var actor = CreateActor(package, "Pivot");
+        using var readOnly = CreateActor(package, "ReadOnly", false);
+        var widget = new Widget();
+        int completions = 0;
+        widget.OnDragComplete = changes => completions++;
+        widget.SetTargets([actor], actor);
+        widget.BeginDrag(0, 0);
+        widget.DragBy(null, new Vector3(10, 0, 0));
+        widget.DragBy(null, Vector3.Zero);
+        widget.EndDrag();
+        Assert.AreEqual(0, completions);
+        widget.SetTargets([actor, readOnly], actor);
+        widget.BeginDrag(0, 0);
         Assert.IsFalse(widget.IsDragging);
+        widget.DragBy(null, new Vector3(5, 0, 0));
+        Assert.AreEqual(Vector3.Zero, actor.Location);
+        Assert.AreEqual(Vector3.Zero, readOnly.Location);
     }
 
     [TestMethod]

@@ -21,8 +21,8 @@ public partial class LevelEditor
     {
         SetIndividualVisibilityStore(_persistRecentSets && !IsBakePreview ? SharedIndividualVisibility.Value : RenderContext.IndividualVisibility);
         Closed += (_, _) => RenderContext.IndividualVisibility.Changed -= IndividualVisibilityChanged;
-        ToggleSelectedActorVisibilityCommand = new RelayCommand(parameter => ToggleIndividualVisibility(parameter as ActorProxy ?? SelectedActor),
-            parameter => CanToggleIndividualVisibility(parameter as ActorProxy ?? SelectedActor));
+        ToggleSelectedActorVisibilityCommand = new RelayCommand(ToggleIndividualVisibility,
+            parameter => ResolveActionTargets(parameter).Any(CanToggleIndividualVisibility));
         ShowAllIndividuallyHiddenActorsCommand = new GenericCommand(
             () => EditIndividualVisibility(RenderContext.IndividualVisibility.Clear),
             () => CanEditScene && !IsBusy && !RenderContext.IsEditingScene && RenderContext.IndividualVisibility.Count > 0);
@@ -39,9 +39,10 @@ public partial class LevelEditor
     private bool CanToggleIndividualVisibility(ActorProxy actor) => CanEditScene && !IsBusy && !PreviewRefreshInProgress
         && !RenderContext.IsEditingScene && actor is { HasSpatialRepresentation: true } && Actors.Contains(actor);
 
-    private void ToggleIndividualVisibility(ActorProxy actor)
+    private void ToggleIndividualVisibility(object parameter)
     {
-        if (CanToggleIndividualVisibility(actor)) EditIndividualVisibility(() => RenderContext.IndividualVisibility.Toggle(actor.IndividualVisibilityKey));
+        var keys = ResolveActionTargets(parameter).Where(CanToggleIndividualVisibility).Select(actor => actor.IndividualVisibilityKey).ToArray();
+        if (keys.Length > 0) EditIndividualVisibility(() => RenderContext.IndividualVisibility.ToggleSelection(keys));
     }
 
     private void EditIndividualVisibility(Action edit)

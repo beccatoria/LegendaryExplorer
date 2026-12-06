@@ -7,6 +7,7 @@ using LegendaryExplorerCore.Packages;
 using LegendaryExplorerCore.Unreal;
 using LegendaryExplorerCore.Unreal.BinaryConverters;
 using LegendaryExplorerCore.Unreal.ObjectInfo;
+using SharpDX.D3DCompiler;
 using SharpDX.Direct3D11;
 using SharpDX.DXGI;
 using SharpDX.Mathematics.Interop;
@@ -83,8 +84,86 @@ public partial class MeshRenderContext : RenderContext
         : (RenderFlags & ShaderFlags.Highlighted) != 0 ? HighlightedMaterialColor
         : Vector4.Zero;
 
-    /// <summary>The hit proxy ID whose pixels the resolve outlines; -1 for none</summary>
-    public int OutlinedHitID { get; set; } = -1;
+    private uint[] outlinedHitBits = [];
+    private uint[] outlinedHitBitsScratch = [];
+    private int outlinedWordCount;
+    private bool outlinedHitBitsDirty;
+
+    /// <summary>Sets the hit proxy IDs whose pixels the resolve outlines. Pass null or empty for none.</summary>
+    public void SetOutlinedHitIDs(IReadOnlyList<int> hitIds)
+    {
+        int maxId = -1;
+        if (hitIds is not null)
+        {
+            for (int i = 0; i < hitIds.Count; i++)
+            {
+                int id = hitIds[i];
+                if (id >= 0 && id > maxId) maxId = id;
+            }
+        }
+        int neededWords = maxId < 0 ? 0 : (maxId >> 5) + 1;
+        if (neededWords == 0)
+        {
+            if (outlinedWordCount != 0)
+            {
+                Array.Clear(outlinedHitBits, 0, outlinedWordCount);
+                outlinedWordCount = 0;
+                outlinedHitBitsDirty = true;
+            }
+            return;
+        }
+        if (outlinedHitBitsScratch.Length < neededWords)
+        {
+            outlinedHitBitsScratch = new uint[Math.Max(neededWords, 256)];
+        }
+        Array.Clear(outlinedHitBitsScratch, 0, neededWords);
+        for (int i = 0; i < hitIds.Count; i++)
+        {
+            int id = hitIds[i];
+            if (id >= 0) outlinedHitBitsScratch[id >> 5] |= 1u << (id & 31);
+        }
+        bool changed = neededWords != outlinedWordCount
+            || !outlinedHitBitsScratch.AsSpan(0, neededWords).SequenceEqual(outlinedHitBits.AsSpan(0, outlinedWordCount));
+        if (!changed) return;
+        if (outlinedHitBits.Length < neededWords)
+        {
+            int newCap = Math.Max(256, outlinedHitBits.Length);
+            while (newCap < neededWords) newCap *= 2;
+            outlinedHitBits = new uint[newCap];
+        }
+        Array.Clear(outlinedHitBits, 0, outlinedHitBits.Length);
+        Array.Copy(outlinedHitBitsScratch, outlinedHitBits, neededWords);
+        outlinedWordCount = neededWords;
+        outlinedHitBitsDirty = true;
+    }
+
+    private ShaderResourceView GetOutlinedHitBitsView()
+    {
+        if (outlinedWordCount <= 0 || Device is null) return null;
+        if (OutlinedHitBitsBuffer is null || OutlinedHitBitsCapacity < outlinedHitBits.Length)
+        {
+            OutlinedHitBitsView?.Dispose();
+            OutlinedHitBitsBuffer?.Dispose();
+            OutlinedHitBitsBuffer = new SharpDX.Direct3D11.Buffer(Device, new BufferDescription
+            {
+                SizeInBytes = outlinedHitBits.Length * sizeof(uint),
+                Usage = ResourceUsage.Default,
+                BindFlags = BindFlags.ShaderResource,
+                CpuAccessFlags = CpuAccessFlags.None,
+                OptionFlags = ResourceOptionFlags.BufferStructured,
+                StructureByteStride = sizeof(uint)
+            });
+            OutlinedHitBitsView = new ShaderResourceView(Device, OutlinedHitBitsBuffer);
+            OutlinedHitBitsCapacity = outlinedHitBits.Length;
+            outlinedHitBitsDirty = true;
+        }
+        if (outlinedHitBitsDirty)
+        {
+            ImmediateContext.UpdateSubresource(outlinedHitBits, OutlinedHitBitsBuffer);
+            outlinedHitBitsDirty = false;
+        }
+        return OutlinedHitBitsView;
+    }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
     public struct WorldConstants
@@ -388,6 +467,11 @@ public partial class MeshRenderContext : RenderContext
                 MathF.Pow(BackgroundColor.R / 255.0f, DisplayGamma), MathF.Pow(BackgroundColor.G / 255.0f, DisplayGamma), MathF.Pow(BackgroundColor.B / 255.0f, DisplayGamma),
                 0)); //alpha marks pixels rendered with game shaders, see PSMainResolve
             if (HitBufferView is not null) ImmediateContext.ClearRenderTargetView(HitBufferView, new RawColor4(1f, 1f, 1f, 1f));
+            screenPreview = false;
+            screenSplitX = 0;
+            sceneColorWanted = sceneColorRequested;
+            sceneColorRequested = false;
+            sceneColorCopied = false;
 
             if (ErrorText is null)
             {
@@ -455,14 +539,155 @@ public partial class MeshRenderContext : RenderContext
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct ResolveConstants
+    private struct BackdropConstants
     {
-        public int OutlinedHitID;
-        private readonly int Padding0, Padding1, Padding2;
+        public Vector2 UvPerPixel;
+        public Vector2 UvOffset;
+    }
+
+    //the pass RenderPasses is drawing, if any
+    private RenderPass? currentPass;
+
+    /// <summary>
+    /// Draws <paramref name="passes"/> in order with <paramref name="render"/>, finishing the queued lighting after the Lighting pass
+    /// (<see cref="EndLightingPass"/>) and copying <see cref="SceneColor"/> for <c>SceneColorTexture</c> before the translucent one, as UE3 resolves
+    /// scene color once, after decals
+    /// </summary>
+    internal void RenderPasses(ReadOnlySpan<RenderPass> passes, Action<RenderPass> render)
+    {
+        try
+        {
+            foreach (RenderPass pass in passes)
+            {
+                currentPass = pass;
+                if (pass is RenderPass.Translucent && sceneColorWanted && !screenPreview) CopySceneColor();
+                render(pass);
+                if (pass is RenderPass.Lighting) EndLightingPass();
+            }
+        }
+        finally
+        {
+            currentPass = null;
+        }
+    }
+
+    //SceneColorTexture: SceneColorCopy holds this frame's copy once sceneColorCopied. It's only copied in a frame after one whose translucent materials
+    //asked for it (sceneColorWanted), so a viewport whose materials don't sample scene color never pays for the copy
+    private bool sceneColorCopied, sceneColorRequested, sceneColorWanted;
+
+    /// <summary>
+    /// The copy of <see cref="SceneColor"/> a material's <c>SceneColorTexture</c> samples, or null (sampled as 0) while there's none this frame: it's
+    /// made before translucency (<see cref="RenderPasses"/>), or for a Screen preview, of its backdrop. Asking for it while translucency is drawn makes the
+    /// next frame copy it; earlier passes would never receive it.
+    /// </summary>
+    internal ShaderResourceView GetSceneColorTexture()
+    {
+        if (currentPass is RenderPass.Translucent) sceneColorRequested = true;
+        return sceneColorCopied ? SceneColorCopyView : null;
+    }
+
+    //single-sampled, with alpha 0: SceneColor's alpha is LEX's game-shader marker (PSMainResolve), not what the game stores there
+    private void CopySceneColor()
+    {
+        if (SceneColor is null) return;
+        if (SceneColorCopy is null)
+        {
+            Texture2DDescription description = SceneColor.Description;
+            description.BindFlags = BindFlags.RenderTarget | BindFlags.ShaderResource;
+            description.SampleDescription = new SampleDescription(1, 0);
+            SceneColorCopy = new Texture2D(Device, description);
+            SceneColorCopyView = new ShaderResourceView(Device, SceneColorCopy);
+            SceneColorCopyTarget = new RenderTargetView(Device, SceneColorCopy);
+        }
+        if (SceneColorCopyPixelShader is null)
+        {
+            using ShaderBytecode bytecode = ShaderBytecode.Compile($"#define MSAA_SAMPLES {SampleCount}\n" + EmbeddedResources.LevelEditorShader,
+                "PSMainSceneColorCopy", "ps_5_0").Bytecode;
+            SceneColorCopyPixelShader = new PixelShader(Device, bytecode);
+        }
+        DrawFullscreen(SceneColorCopyTarget, SceneColorCopyPixelShader, SceneColorResourceView);
+        sceneColorCopied = true;
+    }
+
+    private bool screenPreview;
+    private int screenSplitX;
+
+    /// <summary>
+    /// Starts this frame as a Screen preview (the asset preview's Screen shape): draws the bundled backdrop image into <see cref="SceneColor"/>,
+    /// center-cropped to fill the viewport (depth and hit buffers untouched), and keeps it as the frame's <c>SceneColorTexture</c>. The frame resolves
+    /// without tonemapping or gamma correction, as a post-tonemap (<c>bMergePostUber</c>) effect: a material doesn't say where it's applied, so
+    /// that's assumed. Pixels left of <paramref name="splitFraction"/> of the width show the backdrop as it was drawn. Lasts until the next frame.
+    /// </summary>
+    internal void BeginScreenPreview(float splitFraction)
+    {
+        DrawMaterialPreviewBackdrop();
+        CopySceneColor();
+        screenPreview = true;
+        screenSplitX = Width > 0 && splitFraction > 0f ? (int)MathF.Round(Math.Clamp(splitFraction, 0f, 1f) * Width) : 0;
+    }
+
+    private void DrawMaterialPreviewBackdrop()
+    {
+        if (SceneColorView is null || Width <= 0 || Height <= 0) return;
+        ShaderResourceView backdrop = GetMaterialPreviewBackdrop();
+        if (backdrop is null || MaterialPreviewBackdropWidth <= 0 || MaterialPreviewBackdropHeight <= 0) return;
+
+        float viewportAspect = (float)Width / Height;
+        float imageAspect = (float)MaterialPreviewBackdropWidth / MaterialPreviewBackdropHeight;
+        Vector2 uvScale = viewportAspect > imageAspect
+            ? new Vector2(1f, imageAspect / viewportAspect)
+            : new Vector2(viewportAspect / imageAspect, 1f);
+        var constants = new BackdropConstants
+        {
+            UvPerPixel = uvScale / new Vector2(Width, Height),
+            UvOffset = (Vector2.One - uvScale) * 0.5f
+        };
+        ImmediateContext.UpdateSubresource(ref constants, BackdropConstantBuffer);
+        ImmediateContext.PixelShader.SetConstantBuffer(BACKDROP_CONSTANT_BUFFER_SLOT, BackdropConstantBuffer);
+        LEEffect.PixelShaderResources.SetSampler(0, GetSamplerState(TextureAddressMode.Clamp, TextureAddressMode.Clamp));
+        LEEffect.PixelShaderResources.Apply(ImmediateContext.PixelShader);
+        DrawFullscreen(SceneColorView, BackdropPixelShader, backdrop);
+        RestoreDefaultSamplers();
     }
 
     /// <summary>
-    /// Resolves the multisampled linear scene color into the gamma-encoded backbuffer, outlining <see cref="OutlinedHitID"/>'s pixels, and copies the hit proxy
+    /// Draws VSMainResolve's fullscreen triangle into <paramref name="target"/> alone, with <paramref name="source"/> as the pixel shader's t0, then
+    /// restores the scene's targets and states
+    /// </summary>
+    private void DrawFullscreen(RenderTargetView target, PixelShader pixelShader, ShaderResourceView source)
+    {
+        ImmediateContext.Rasterizer.State = FillRasterizerState;
+        ImmediateContext.OutputMerger.SetRenderTargets((DepthStencilView)null, target);
+        ImmediateContext.OutputMerger.SetBlendState(null);
+        ImmediateContext.InputAssembler.InputLayout = null;
+        ImmediateContext.InputAssembler.PrimitiveTopology = SharpDX.Direct3D.PrimitiveTopology.TriangleList;
+        ImmediateContext.VertexShader.Set(ResolveVertexShader);
+        ImmediateContext.PixelShader.Set(pixelShader);
+        //(the target may still be bound as an input, from the last frame's materials)
+        ImmediateContext.PixelShader.SetShaderResources(0, NoShaderResources);
+        ImmediateContext.PixelShader.SetShaderResource(0, source);
+
+        ImmediateContext.Draw(3, 0);
+
+        //(the source may be bound as a render target next)
+        ImmediateContext.PixelShader.SetShaderResource(0, null);
+        ImmediateContext.OutputMerger.SetRenderTargets(DepthBufferView, SceneColorView, HitBufferView);
+        ImmediateContext.OutputMerger.SetDepthStencilState(DefaultDepthState);
+        RestoreRasterizerState();
+        LEEffect.PixelShaderResources.Reset();
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ResolveConstants
+    {
+        public int OutlinedWordCount;
+        public int ScreenPreview;
+        public int ScreenSplitX;
+        private readonly int Padding;
+    }
+
+    /// <summary>
+    /// Resolves the multisampled linear scene color into the gamma-encoded backbuffer, outlining selected hit proxy IDs, and copies the hit proxy
     /// IDs into <see cref="HitBuffer"/>
     /// </summary>
     private void ResolveSceneColor()
@@ -476,7 +701,16 @@ public partial class MeshRenderContext : RenderContext
         ImmediateContext.PixelShader.Set(ResolvePixelShader);
         ImmediateContext.PixelShader.SetShaderResource(0, SceneColorResourceView);
         ImmediateContext.PixelShader.SetShaderResource(1, HitBufferMSResourceView);
-        var constants = new ResolveConstants { OutlinedHitID = OutlinedHitID };
+        int splitX = screenSplitX > 0 && sceneColorCopied ? screenSplitX : 0;
+        ImmediateContext.PixelShader.SetShaderResource(2, splitX > 0 ? SceneColorCopyView : null);
+        ShaderResourceView outlineView = GetOutlinedHitBitsView();
+        ImmediateContext.PixelShader.SetShaderResource(3, outlineView);
+        var constants = new ResolveConstants
+        {
+            OutlinedWordCount = outlineView is not null ? outlinedWordCount : 0,
+            ScreenPreview = screenPreview ? 1 : 0,
+            ScreenSplitX = splitX
+        };
         ImmediateContext.UpdateSubresource(ref constants, ResolveConstantBuffer);
         ImmediateContext.PixelShader.SetConstantBuffer(RESOLVE_CONSTANT_BUFFER_SLOT, ResolveConstantBuffer);
 
@@ -485,6 +719,8 @@ public partial class MeshRenderContext : RenderContext
         //these will be bound as render targets next frame, so they can't stay bound as shader resources
         ImmediateContext.PixelShader.SetShaderResource(0, null);
         ImmediateContext.PixelShader.SetShaderResource(1, null);
+        ImmediateContext.PixelShader.SetShaderResource(2, null);
+        ImmediateContext.PixelShader.SetShaderResource(3, null);
         RestoreRasterizerState();
     }
 

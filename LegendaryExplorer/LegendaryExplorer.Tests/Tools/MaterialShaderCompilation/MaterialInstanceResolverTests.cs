@@ -10,12 +10,12 @@ using F = LegendaryExplorer.Tests.Tools.MaterialShaderCompilation.LE3InstanceFix
 namespace LegendaryExplorer.Tests.Tools.MaterialShaderCompilation;
 
 [TestClass]
-public class LE3MaterialInstanceResolverTests
+public class MaterialInstanceResolverTests
 {
     [TestInitialize]
     public void Setup() => F.InitLib();
 
-    private static LE3MaterialInstanceResolver Resolver(Func<ImportEntry, ExportEntry> resolveImport = null) => new(resolveImport);
+    private static MaterialInstanceResolver Resolver(Func<ImportEntry, ExportEntry> resolveImport = null) => new(resolveImport);
 
     private static Guid ResourceIdOf(ExportEntry material) => ObjectBinary.From<LegendaryExplorerCore.Unreal.BinaryConverters.Material>(material).SM3MaterialResource.ID;
 
@@ -74,9 +74,9 @@ public class LE3MaterialInstanceResolverTests
 
     [TestMethod]
     [DataRow(MEGame.ME3)]
-    [DataRow(MEGame.LE2)]
+    [DataRow(MEGame.ME2)]
     [DataRow(MEGame.LE1)]
-    public void NonLE3Instance_IsUnsupported(MEGame game)
+    public void UnsupportedGameInstance_IsUnsupported(MEGame game)
     {
         using var package = F.NewPackage("Other.pcc", game);
         var mic = package.CreateExport("Mic", "MaterialInstanceConstant", indexed: false);
@@ -86,6 +86,28 @@ public class LE3MaterialInstanceResolverTests
         Assert.IsFalse(result.Success);
         Assert.IsTrue(result.IsUnsupported);
         Assert.AreSame(mic, result.RequestedInstance);
+    }
+
+    [TestMethod]
+    public void LE2Instance_ResolvesSuccessfully_AndRejectsCrossGameImportedParent()
+    {
+        using var le2Package = F.NewPackage("LE2Materials.pcc", MEGame.LE2);
+        var baseId = Guid.NewGuid();
+        var material = F.BaseMaterial(le2Package, resourceId: baseId);
+        var mic = F.Instance(le2Package, "Mic", material);
+
+        var ok = Resolver().Resolve(mic);
+        Assert.IsTrue(ok.Success);
+        Assert.AreSame(material, ok.BaseMaterial);
+
+        // Cross-game imported parent (LE2 instance -> LE3 base material) must fail.
+        using var le3Other = F.NewPackage("Other.pcc", MEGame.LE3);
+        var le3Base = F.BaseMaterial(le3Other, "Base");
+        var import = le2Package.GetEntryOrAddImport("Base", "Material");
+        var crossGameMic = F.Instance(le2Package, "CrossGameMic", import);
+        var failed = Resolver(_ => le3Base).Resolve(crossGameMic);
+        Assert.IsFalse(failed.Success);
+        Assert.IsFalse(failed.IsUnsupported);
     }
 
     [TestMethod]
@@ -674,5 +696,5 @@ public class LE3MaterialInstanceResolverTests
 
     [TestMethod]
     public void Resolver_ImplementsServiceInterface() =>
-        Assert.IsInstanceOfType<IMaterialShaderInstanceResolver>(new LE3MaterialInstanceResolver());
+        Assert.IsInstanceOfType<IMaterialShaderInstanceResolver>(new MaterialInstanceResolver());
 }

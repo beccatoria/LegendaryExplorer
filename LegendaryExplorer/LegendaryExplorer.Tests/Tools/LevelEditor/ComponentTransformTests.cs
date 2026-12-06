@@ -96,7 +96,7 @@ public class ComponentTransformTests
         actor.Location = new Vector3(10, 0, 0);
         Assert.IsTrue(context.IsActorVisible(actor));
         actor.Location = new Vector3(11, 0, 0);
-        context.SelectedActor = actor;
+        context.SetSelection([actor]);
         Assert.IsFalse(context.IsActorVisible(actor));
         context.RenderDistance = 0;
         Assert.IsTrue(context.IsActorVisible(actor));

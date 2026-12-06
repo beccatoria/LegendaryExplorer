@@ -151,7 +151,7 @@ public class LevelEditorControlsRepairTests
         Assert.IsTrue(context.RenderContext.IsActorVisible(actor), "No selection or hidden-actor switch should be necessary.");
         context.RenderContext.GetCategoryState(category).IsVisible = false;
         Assert.IsFalse(context.RenderContext.IsActorVisible(actor));
-        context.RenderContext.SelectedActor = actor;
+        context.RenderContext.SetSelection([actor]);
         Assert.IsFalse(context.RenderContext.IsActorVisible(actor));
         context.RenderContext.GetCategoryState(category).IsVisible = true;
         Assert.IsTrue(context.RenderContext.IsActorVisible(actor));

@@ -16,7 +16,7 @@ using LegendaryExplorerCore.Unreal;
 using LegendaryExplorerCore.Unreal.BinaryConverters;
 using LegendaryExplorerCore.Unreal.Collections;
 using LegendaryExplorerCore.Unreal.ObjectInfo;
-using Compiler = LegendaryExplorerCore.Shaders.LE3MaterialShaderCompiler;
+using Compiler = LegendaryExplorerCore.Shaders.MaterialShaderCompiler;
 
 namespace LegendaryExplorer.Tools.MaterialEditor;
 
@@ -43,10 +43,18 @@ internal static class MaterialGraphBuildScopes
     public static bool IsPreview(this MaterialGraphBuildScope scope) => scope is MaterialGraphBuildScope.Preview or MaterialGraphBuildScope.LevelPreview;
 
     /// <summary>Which of the material's shaders a build of <paramref name="scope"/> compiles, or null for all of them</summary>
-    public static Func<Compiler.ShaderCompileTarget, bool> SelectJobs(MaterialGraphBuildScope scope) => scope switch
+    public static Func<Compiler.ShaderCompilePlan, Func<Compiler.ShaderCompileTarget, bool>> SelectJobs(MaterialGraphBuildScope scope) => scope switch
     {
-        MaterialGraphBuildScope.Preview => target => MaterialRenderProxy.IsAssetPreviewShader(target.ShaderTypeName, target.VertexFactoryTypeName),
-        MaterialGraphBuildScope.LevelPreview => target => MaterialRenderProxy.IsLevelEditorShader(target.ShaderTypeName, target.VertexFactoryTypeName),
+        MaterialGraphBuildScope.Preview => plan =>
+        {
+            string meshFactory = MaterialRenderProxy.SelectMeshVertexFactory(plan.Jobs.Select(job => (job.Target.ShaderTypeName, job.Target.VertexFactoryTypeName)));
+            return target => MaterialRenderProxy.IsAssetPreviewShader(target.ShaderTypeName, target.VertexFactoryTypeName, meshFactory);
+        },
+        MaterialGraphBuildScope.LevelPreview => plan =>
+        {
+            string meshFactory = MaterialRenderProxy.SelectMeshVertexFactory(plan.Jobs.Select(job => (job.Target.ShaderTypeName, job.Target.VertexFactoryTypeName)));
+            return target => MaterialRenderProxy.IsLevelEditorShader(target.ShaderTypeName, target.VertexFactoryTypeName, meshFactory);
+        },
         _ => null
     };
 }
@@ -124,7 +132,7 @@ internal sealed partial class MaterialGraphBuild : IDisposable
         }
     }
 
-    private static string FindShaderDirectory(MEGame game)
+    internal static string FindShaderDirectory(MEGame game)
     {
         static string ShadersOf(MEGame candidate) =>
             MEDirectories.GetDefaultGamePath(candidate) is { } root && Directory.Exists(Path.Combine(root, "Engine", "Shaders"))
@@ -234,7 +242,7 @@ internal sealed partial class MaterialGraphBuild : IDisposable
                 GetTextureMetadata = assets.GetTextureMetadata,
                 GetFontTexturePages = assets.GetFontPages,
                 ResolveDefaultObject = assets.GetDefaultObject,
-                SelectJobs = MaterialGraphBuildScopes.SelectJobs(scope)
+                SelectPlanJobs = MaterialGraphBuildScopes.SelectJobs(scope)
             }, new CompileProgress(p => progress?.Report(
                 $"{label} · {p.CompletedJobs}/{p.SelectedJobs} shaders")), token);
             token.ThrowIfCancellationRequested();
@@ -327,7 +335,7 @@ internal sealed partial class MaterialGraphBuild : IDisposable
         {
             int[] textures = (compiled.UniformTextures ?? compiled.Result.Fragment.UniformExpressionTextures).Select(InPackage).ToArray();
             int[] instanceTextures = compiled.InstanceTextures?.Select(InPackage).ToArray();
-            var resource = LE3MaterialResourceBuilder.Build(compiled.Result.Translation, compiled.Id, textures, instanceTextures);
+            var resource = MaterialResourceBuilder.Build(compiled.Result.Translation, compiled.Id, textures, instanceTextures);
             var entryToWrite = package.GetUExport(InPackage(compiled.ExportIndex));
             if (!entryToWrite.IsA("MaterialInstance"))
             {
@@ -421,7 +429,7 @@ internal sealed partial class MaterialGraphBuild : IDisposable
                         value.GetProp<ObjectProperty>("ParameterValue")?.Value is int index && index != 0)
                         textures.TryAdd(parameter.Value.Instanced, index);
 
-        return LE3MaterialResourceBuilder.GetInstanceTextureParameterOrder(translation)
+        return MaterialResourceBuilder.GetInstanceTextureParameterOrder(translation)
             .Select(name => textures.GetValueOrDefault(name)).Where(index => index != 0).ToArray();
     }
 
@@ -436,7 +444,7 @@ internal sealed partial class MaterialGraphBuild : IDisposable
     {
         private readonly PackageCache headers = new();
         private readonly LocalExports inStage = new(stage);
-        private readonly Dictionary<string, LE3TextureMetadataReader> readers = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, TextureMetadataReader> readers = new(StringComparer.OrdinalIgnoreCase);
 
         public Compiler.TextureCompilationMetadata GetTextureMetadata(IEntry entry)
         {
@@ -487,17 +495,17 @@ internal sealed partial class MaterialGraphBuild : IDisposable
         //(an import of the stage's own export, at its path in memory)
         private ExportEntry FindInStage(ImportEntry import) => import == null ? null : inStage.Of(import.UIndex);
 
-        private LE3TextureMetadataReader GetReader(string path)
+        private TextureMetadataReader GetReader(string path)
         {
             if (!readers.TryGetValue(path, out var reader))
             {
-                reader = LE3TextureMetadataReader.Open(path);
+                reader = TextureMetadataReader.Open(path);
                 readers.Add(path, reader);
             }
             return reader;
         }
 
-        private static PropertyCollection ReadProperties(LE3TextureMetadataReader reader, ExportEntry identity)
+        private static PropertyCollection ReadProperties(TextureMetadataReader reader, ExportEntry identity)
         {
             var entry = reader.Package.GetUExport(identity.UIndex);
             using var data = reader.Package.OpenExportDataStream(entry);

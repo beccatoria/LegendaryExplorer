@@ -52,8 +52,7 @@ public partial class LevelEditor
     private int _selectionFocusSuppressionDepth;
     private bool _isApplyingGroupMove;
     private bool _isApplyingNudge;
-    private bool _isUpdatingGroupSelection;
-    private int _groupableSelectionCount;
+    private ActorProxy _numericTransformActor;
     private ActorTransformGroup _activeTransformGroup;
     private BioStageOverlayMarker _selectedBioStageMarker;
     private bool _isBioStageMarkersExpanded;
@@ -68,6 +67,7 @@ public partial class LevelEditor
                 OnPropertyChanged(nameof(HasActiveTransformGroup));
                 OnPropertyChanged(nameof(ActiveTransformGroupSummary));
                 OnPropertyChanged(nameof(CanReselectGroup));
+                RefreshNumericTransformActor();
                 CommandManager.InvalidateRequerySuggested();
             }
         }
@@ -75,7 +75,31 @@ public partial class LevelEditor
 
     public bool HasActiveTransformGroup => ActiveTransformGroup is not null;
     public bool CanReselectGroup => PackageIsLoaded() && HasActiveTransformGroup;
-    public bool CanGroupSelectedActors => PackageIsLoaded() && _groupableSelectionCount >= 2;
+    public bool CanGroupSelectedActors => CanMutateScene && SelectionCount >= 2
+        && SelectedActors.All(actor => !actor.IsReadOnly && actor.CanEditTransform && actor.HasSpatialRepresentation);
+
+    private bool IsActiveGroupSelected => ActiveTransformGroup is { } group
+        && group.Members.Count == SelectionCount && group.Members.All(SelectedActors.Contains);
+
+    public ActorProxy NumericTransformActor => IsActiveGroupSelected ? ActiveTransformGroup.LeadActor : SelectedActor;
+    public string NumericTransformTitle => IsActiveGroupSelected ? "Group Transform (lead actor)" : "Transform";
+    public bool CanEditNumericTransform => CanMutateScene
+        && NumericTransformActor is { IsReadOnly: false, CanEditTransform: true, HasSpatialRepresentation: true }
+        && (!IsActiveGroupSelected || ActiveTransformGroup.Members.All(actor => !actor.IsReadOnly && Actors.Contains(actor)));
+
+    private void RefreshNumericTransformActor()
+    {
+        if (_numericTransformActor != NumericTransformActor)
+        {
+            if (_numericTransformActor is not null) _numericTransformActor.PropertyChanged -= OnActorPropertyChanged;
+            _numericTransformActor = NumericTransformActor;
+            if (_numericTransformActor is not null) _numericTransformActor.PropertyChanged += OnActorPropertyChanged;
+        }
+        _preEditSnapshot = _numericTransformActor?.SnapshotTransform();
+        OnPropertyChanged(nameof(NumericTransformActor));
+        OnPropertyChanged(nameof(NumericTransformTitle));
+        OnPropertyChanged(nameof(CanEditNumericTransform));
+    }
 
     public string ActiveTransformGroupSummary
     {
@@ -211,15 +235,8 @@ public partial class LevelEditor
 
     private void ExecuteTransformNudge(object parameter)
     {
-        if (!CanMutateScene || SelectedActor is null || parameter is not string token)
+        if (!CanEditNumericTransform || parameter is not string token)
         {
-            return;
-        }
-
-        if (SelectedActor.IsReadOnly)
-        {
-            MessageBox.Show(this, "The selected actor is read-only and cannot be edited.", "Nudge Transform", MessageBoxButton.OK,
-                MessageBoxImage.Information);
             return;
         }
 
@@ -228,7 +245,7 @@ public partial class LevelEditor
             return;
         }
 
-        var actor = SelectedActor;
+        var actor = NumericTransformActor;
         var before = actor.SnapshotTransform();
         try
         {
@@ -312,44 +329,11 @@ public partial class LevelEditor
 
 
 
-    private List<ActorProxy> GetGroupableSelectedActors()
-    {
-        if (MeshExportsList is null)
-        {
-            return [];
-        }
-
-        return MeshExportsList.SelectedItems
-            .OfType<ActorProxy>()
-            .Where(actor => !actor.IsReadOnly)
-            .Distinct()
-            .ToList();
-    }
-
-    private void UpdateGroupableSelectionCount()
-    {
-        _groupableSelectionCount = GetGroupableSelectedActors().Count;
-        OnPropertyChanged(nameof(CanGroupSelectedActors));
-        SynchronizeViewportSelection();
-    }
-
     private void SetOutlinerSelection(IEnumerable<ActorProxy> actors, ActorProxy primary, bool updateGroup = false)
     {
-        bool wasUpdating = _isUpdatingGroupSelection;
-        _isUpdatingGroupSelection = true;
-        try
-        {
-            if (MeshExportsList is not null)
-            {
-                MeshExportsList.SelectedItems.Clear();
-                foreach (var actor in actors.Where(actor => Actors.Contains(actor) && ActorsView.Contains(actor)).Distinct())
-                    MeshExportsList.SelectedItems.Add(actor);
-            }
-            SelectActor(primary, false);
-        }
-        finally { _isUpdatingGroupSelection = wasUpdating; }
-        UpdateGroupableSelectionCount();
-        if (updateGroup && !wasUpdating) UpdateActiveGroupFromSelection();
+        var ordered = actors.Where(actor => actor is not null && Actors.Contains(actor)).Distinct().ToList();
+        if (primary is not null && ordered.Remove(primary)) ordered.Add(primary);
+        SetSelection(ordered, focus: false);
     }
 
     void IActorEditorContext.OnStageMarkersRefreshed(BioStageActorProxy stage)
@@ -360,13 +344,6 @@ public partial class LevelEditor
         OnPropertyChanged(nameof(BioStageMarkers));
         OnPropertyChanged(nameof(HasBioStageMarkers));
     }
-    private void SynchronizeViewportSelection()
-    {
-        IEnumerable<string> selectedKeys = MeshExportsList?.SelectedItems.OfType<ActorProxy>().Select(GetActorVisibilityKey)
-            ?? Enumerable.Empty<string>();
-        RenderContext.Selection.SetSelection(selectedKeys, selectedActor is null ? null : GetActorVisibilityKey(selectedActor));
-    }
-
     private void InvalidateSelectionCommands()
     {
         if (Dispatcher.CheckAccess())
@@ -380,57 +357,19 @@ public partial class LevelEditor
 
     private void CreateActorGroupFromSelection()
     {
-        List<ActorProxy> members = GetGroupableSelectedActors();
-        if (members.Count < 2)
-        {
-            MessageBox.Show(this, "Select at least two editable actors to create a transform group.", "Create Group", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        ActorProxy lead = SelectedActor is not null && members.Contains(SelectedActor)
-            ? SelectedActor
-            : members[0];
-
-        ActiveTransformGroup = new ActorTransformGroup($"Group {DateTime.Now:HHmmss}", lead, members);
-        _suppressSelectionFocus = true;
-        SelectedActor = lead;
-        RenderContext.TransformWidget.Attach = lead;
-        SynchronizeViewportSelection();
+        if (!CanGroupSelectedActors) return;
+        ActiveTransformGroup = new ActorTransformGroup($"Group {DateTime.Now:HHmmss}", PrimarySelectedActor, SelectedActors.ToArray());
     }
 
-    private void UngroupActors()
-    {
-        ActiveTransformGroup = null;
-    }
+    private void UngroupActors() => ActiveTransformGroup = null;
 
     private void ReselectActiveGroup()
     {
         ReevaluateActiveGroup();
-        if (ActiveTransformGroup is null || MeshExportsList is null)
-        {
-            return;
-        }
-
-        try
-        {
-            _isUpdatingGroupSelection = true;
-            MeshExportsList.SelectedItems.Clear();
-            foreach (var member in ActiveTransformGroup.Members.Where(actor => actor is not null && Actors.Contains(actor)))
-            {
-                MeshExportsList.SelectedItems.Add(member);
-            }
-        }
-        finally
-        {
-            _isUpdatingGroupSelection = false;
-        }
-
-        _suppressSelectionFocus = true;
-        SelectedActor = ActiveTransformGroup.LeadActor;
-        MeshExportsList.ScrollIntoView(ActiveTransformGroup.LeadActor);
-        RenderContext.TransformWidget.Attach = ActiveTransformGroup.LeadActor;
-        UpdateGroupableSelectionCount();
-        CommandManager.InvalidateRequerySuggested();
+        if (ActiveTransformGroup is not { } group) return;
+        SetOutlinerSelection(group.Members, group.LeadActor);
+        if (!ActorFilter(group.LeadActor)) ActorFilter_TextBox.Clear();
+        RevealActorInOutliner(group.LeadActor);
     }
 
     private void ReevaluateActiveGroup()
@@ -444,7 +383,7 @@ public partial class LevelEditor
         List<ActorProxy> validMembers = ActiveTransformGroup.Members
             .Where(actor => actor is not null)
             .Select(actor => Actors.FirstOrDefault(candidate => string.Equals(GetActorVisibilityKey(candidate), GetActorVisibilityKey(actor), StringComparison.OrdinalIgnoreCase)))
-            .Where(actor => actor is not null && !actor.IsReadOnly)
+            .Where(actor => actor is not null)
             .Distinct()
             .ToList();
 
@@ -458,8 +397,8 @@ public partial class LevelEditor
             GetActorVisibilityKey(ActiveTransformGroup.LeadActor), StringComparison.OrdinalIgnoreCase));
         if (!validMembers.Contains(lead))
         {
-            lead = SelectedActor is not null && validMembers.Contains(SelectedActor)
-                ? SelectedActor
+            lead = PrimarySelectedActor is not null && validMembers.Contains(PrimarySelectedActor)
+                ? PrimarySelectedActor
                 : validMembers[0];
         }
 
@@ -473,11 +412,12 @@ public partial class LevelEditor
         {
             OnPropertyChanged(nameof(ActiveTransformGroupSummary));
         }
+        RefreshNumericTransformActor();
     }
 
     private bool TryApplyGroupedLeadTransformEdit(ActorProxy actor, TransformSnapshot before, TransformSnapshot after, string description)
     {
-        if (ActiveTransformGroup is null
+        if (!IsActiveGroupSelected
             || !ReferenceEquals(actor, ActiveTransformGroup.LeadActor)
             || before.Equals(after))
         {
@@ -590,22 +530,12 @@ public partial class LevelEditor
         ActorProxy primary, IReadOnlyDictionary<ActorProxy, ActorProxy> replacements)
     {
         ActorProxy Resolve(ActorProxy actor) => actor is null ? null : replacements.GetValueOrDefault(actor, actor);
-        var groupMembers = group?.Members.Select(Resolve).Where(actor => actor is not null && Actors.Contains(actor) && !actor.IsReadOnly).Distinct().ToList();
+        var groupMembers = group?.Members.Select(Resolve).Where(actor => actor is not null && Actors.Contains(actor)).Distinct().ToList();
         var groupLead = groupMembers is { Count: > 0 } && groupMembers.Contains(Resolve(group.LeadActor))
             ? Resolve(group.LeadActor) : groupMembers?.FirstOrDefault();
         ActiveTransformGroup = groupMembers is { Count: >= 2 }
             ? new ActorTransformGroup(group.Name, groupLead, groupMembers) : null;
-        _isUpdatingGroupSelection = true;
-        try
-        {
-            MeshExportsList.SelectedItems.Clear();
-            foreach (var actor in selection.Select(Resolve).Where(actor => actor is not null && Actors.Contains(actor)).Distinct())
-                MeshExportsList.SelectedItems.Add(actor);
-            var selected = Resolve(primary);
-            SelectActor(selected is not null && Actors.Contains(selected) ? selected : null, false);
-        }
-        finally { _isUpdatingGroupSelection = false; }
-        UpdateGroupableSelectionCount();
+        SetOutlinerSelection(selection.Select(Resolve), Resolve(primary));
     }
     private void CopyCameraCoordinatesMenuItem_Click(object sender, RoutedEventArgs e)
     {
@@ -614,7 +544,7 @@ public partial class LevelEditor
 
     internal void CopyLocationCoordinatesButton_Click(object sender, RoutedEventArgs e)
     {
-        if (SelectedActor is not null) Clipboard.SetText(FormatLocationCoordinates(SelectedActor.Location));
+        if (NumericTransformActor is not null) Clipboard.SetText(FormatLocationCoordinates(NumericTransformActor.Location));
     }
 
     internal void PasteLocationCoordinatesButton_Click(object sender, RoutedEventArgs e)
@@ -624,24 +554,24 @@ public partial class LevelEditor
 
     internal void CopyRotationCoordinatesButton_Click(object sender, RoutedEventArgs e)
     {
-        if (SelectedActor is null)
+        if (NumericTransformActor is null)
         {
             MessageBox.Show(this, "Select an actor first.", "Copy Rotation Coordinates", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
-        copiedRotation = SelectedActor.Rotation;
+        copiedRotation = NumericTransformActor.Rotation;
     }
 
     internal void PasteRotationCoordinatesButton_Click(object sender, RoutedEventArgs e)
     {
-        if (SelectedActor is null)
+        if (NumericTransformActor is null)
         {
             MessageBox.Show(this, "Select an actor first.", "Paste Rotation Coordinates", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
-        if (SelectedActor.IsReadOnly)
+        if (!CanEditNumericTransform)
         {
             MessageBox.Show(this, "The selected actor is read-only and cannot be edited.", "Paste Rotation Coordinates", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
@@ -653,12 +583,12 @@ public partial class LevelEditor
             return;
         }
 
-        SelectedActor.Rotation = copiedRotation.Value;
+        NumericTransformActor.Rotation = copiedRotation.Value;
     }
 
     private void PasteCameraCoordinatesMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        if (!CanMutateScene || SelectedActor is not { CanEditTransform: true } actor || actor.IsReadOnly) return;
+        if (!CanEditNumericTransform || NumericTransformActor is not { } actor) return;
         if (!Clipboard.ContainsText() || !TryParseCoordinatesFromText(Clipboard.GetText(), out Vector3 coordinates))
         {
             MessageBox.Show(this, "Clipboard does not contain valid X/Y/Z coordinates.", "Paste Coordinates", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -743,65 +673,17 @@ public partial class LevelEditor
 
     private void LoadForkCommands()
     {
-        GroupSelectedActorsCommand = new GenericCommand(CreateActorGroupFromSelection, () => PackageIsLoaded() && GetGroupableSelectedActors().Count >= 2);
+        GroupSelectedActorsCommand = new GenericCommand(CreateActorGroupFromSelection, () => CanGroupSelectedActors);
         UngroupActorsCommand = new GenericCommand(UngroupActors, () => PackageIsLoaded() && HasActiveTransformGroup);
         ReselectGroupCommand = new GenericCommand(ReselectActiveGroup, () => PackageIsLoaded() && HasActiveTransformGroup);
-        TransformNudgeCommand = new RelayCommand(ExecuteTransformNudge);
-    }
-
-    private void MeshExportsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (sender is ListBox listBox)
-        {
-            List<ActorProxy> selectedActors = listBox.SelectedItems.OfType<ActorProxy>().ToList();
-            ActorProxy primarySelection = selectedActors.LastOrDefault();
-            if (primarySelection is null && listBox.SelectedItem is ActorProxy fallbackSelection)
-            {
-                primarySelection = fallbackSelection;
-            }
-
-            if (!ReferenceEquals(SelectedActor, primarySelection))
-            {
-                _suppressSelectionFocus = true;
-                SelectedActor = primarySelection;
-            }
-        }
-
-        UpdateGroupableSelectionCount();
-
-        if (_isUpdatingGroupSelection)
-        {
-            return;
-        }
-
-        UpdateActiveGroupFromSelection();
+        TransformNudgeCommand = new RelayCommand(ExecuteTransformNudge, _ => CanEditNumericTransform);
     }
 
     private void UpdateActiveGroupFromSelection()
     {
-        if (ActiveTransformGroup is not null)
-        {
-            List<ActorProxy> selectedGroupableActors = GetGroupableSelectedActors();
-            if (selectedGroupableActors.Count >= 2)
-            {
-                ActorProxy leadActor = SelectedActor is not null && selectedGroupableActors.Contains(SelectedActor)
-                    ? SelectedActor
-                    : selectedGroupableActors[0];
-                ActiveTransformGroup = new ActorTransformGroup(ActiveTransformGroup.Name, leadActor, selectedGroupableActors);
-                RenderContext.TransformWidget.Attach = leadActor;
-            }
-        }
-
-        ReevaluateActiveGroup();
-        if (ActiveTransformGroup is not null
-            && SelectedActor is not null
-            && ActiveTransformGroup.Members.Contains(SelectedActor)
-            && !ReferenceEquals(ActiveTransformGroup.LeadActor, SelectedActor))
-        {
-            ActiveTransformGroup = new ActorTransformGroup(ActiveTransformGroup.Name, SelectedActor, ActiveTransformGroup.Members.ToList());
-            RenderContext.TransformWidget.Attach = SelectedActor;
-        }
-
+        // Remembered membership survives unrelated clicks. Only a complete group selection changes its pivot.
+        if (IsActiveGroupSelected && PrimarySelectedActor is { } pivot && ActiveTransformGroup.LeadActor != pivot)
+            ActiveTransformGroup = new ActorTransformGroup(ActiveTransformGroup.Name, pivot, ActiveTransformGroup.Members);
         InvalidateSelectionCommands();
     }
 

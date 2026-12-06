@@ -35,6 +35,17 @@ internal sealed class EditorActorVisibility
     internal bool IsHidden(string key) { lock (sync) return hidden.Contains(key); }
 
     internal void Toggle(string key) => Change(() => hidden.Remove(key) || hidden.Add(key));
+    internal void ToggleSelection(IReadOnlyList<string> keys) => Change(() =>
+    {
+        if (keys.Count == 0) return false;
+        bool show = keys.All(hidden.Contains);
+        foreach (string key in keys)
+        {
+            if (show) hidden.Remove(key);
+            else hidden.Add(key);
+        }
+        return true;
+    });
     internal void Clear() => Change(() => { bool changed = hidden.Count > 0; hidden.Clear(); return changed; });
 
     /// <summary>Commit can give a draft an export, move an actor, or permanently remove it.</summary>

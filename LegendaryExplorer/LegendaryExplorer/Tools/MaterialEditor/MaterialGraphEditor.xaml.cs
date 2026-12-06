@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -45,7 +44,8 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
     //the picker's edit that made the last step, if one did, and that step
     private object pickerEdit;
     private GraphEdit pickerStep;
-    private readonly IReadOnlyList<PaletteItem> paletteItems;
+    private IReadOnlyList<PaletteItem> paletteItems = [];
+    private MEGame paletteGame;
     private readonly HashSet<MEGame> declinedAssetDatabasePrompts = [];
     private MaterialGraphDocument.State moveStart;
     private MaterialGraphDocument.State resizeStart;
@@ -54,6 +54,8 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
     private CancellationTokenSource cancellation;
     private ExportEntry previewMaterial;
     private PreviewShape previewShape;
+    private bool draggingScreenSplit;
+    private double screenSplitGrabOffset;
     private int revision;
     private int shaderRevision;
     private int previewRevision;
@@ -91,6 +93,7 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
     private const string NothingOpenText = "Select a material, or create one from the Material menu.";
     public bool CanAutoLayout => document is { GraphAvailable: true } && Nodes.Count > 1;
     public event PropertyChangedEventHandler PropertyChanged;
+    internal bool CanSaveCopy => SaveCopyButton.IsEnabled;
     internal bool IsOpening => opening;
     internal ExportEntry OpeningMaterial => opening ? openingMaterial : null;
     /// <summary>Whether it's compiling: <see cref="StopAsync"/> stops that</summary>
@@ -154,7 +157,6 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
 
     public MaterialGraphEditor()
     {
-        _ = WarmArchiveAsync();
         UndoCommand = new GenericCommand(() => Undo());
         RedoCommand = new GenericCommand(() => Redo());
         // Each checks that it can run when it's run: what's enabled is bound to properties (CanAutoLayout, MaterialGraphNode.IsExpression).
@@ -173,12 +175,10 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
         InsertExpressionOnWireCommand = new RelayCommand(OpenInsertOnWireFromMenu);
         ConvertNodeCommand = new RelayCommand(ConvertNode);
 
-        paletteItems = GlobalUnrealObjectInfo.GetNonAbstractDerivedClassesOf("MaterialExpression", MEGame.LE3)
-            .Where(c => (LE3MaterialShaderCompiler.HasExpressionTranslator(c.ClassName) || c.ClassName == MaterialGraphDocument.CommentClassName) &&
-                        MaterialGraphNodeFactory.HasExpressionType(c.ClassName))
-            .Select(c => new PaletteItem(c.ClassName, MaterialGraphNode.ShortName(c.ClassName))).OrderBy(c => c.Title).ToArray();
+        LoadPaletteItems(MEGame.LE3);
         assetPackages = new(preview.Context);
         InitializeComponent();
+        GraphUnavailableText.Text = MaterialGraphDocument.GraphUnavailableMessage;
         ConfigureCanvasGestures();
         Root.DataContext = this;
         // The canvas pans while the mouse is captured within it and near its edge (a drag's). A node's drop-down (a color picker's) captures it from its
@@ -202,11 +202,16 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
         };
     }
 
-    private static async Task WarmArchiveAsync()
+    private void LoadPaletteItems(MEGame game)
     {
-        try { await MaterialGraphDocument.PreloadArchiveAsync(); }
-        // Opening a material reports the failure; warming an unused editor must not raise an unobserved exception.
-        catch (Exception error) { Debug.WriteLine($"Material graph archive preload failed: {error}"); }
+        if (paletteGame == game && paletteItems.Count > 0) return;
+        paletteGame = game;
+        expressionPinCounts?.Clear();
+        paletteItems = GlobalUnrealObjectInfo.GetNonAbstractDerivedClassesOf("MaterialExpression", game)
+            .Where(c => (MaterialShaderCompiler.HasExpressionTranslator(c.ClassName) || c.ClassName == MaterialGraphDocument.CommentClassName) &&
+                        MaterialGraphNodeFactory.HasExpressionType(c.ClassName))
+            .Select(c => new PaletteItem(c.ClassName, MaterialGraphNode.ShortName(c.ClassName))).OrderBy(c => c.Title).ToArray();
+        if (Palette != null) RefreshPalette();
     }
 
     /// <param name="Persisted">Whether it changes what's saved</param>
@@ -222,7 +227,7 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
     internal Task<bool> OpenAsync(IMEPackage package, ExportEntry source, string newClass = null, PropertyCollection newProperties = null)
     {
         ArgumentNullException.ThrowIfNull(package);
-        return SwitchAsync(package, source, () => new MaterialGraphDocument(source, newClass ?? source?.ClassName, newProperties));
+        return SwitchAsync(package, source, () => new MaterialGraphDocument(source, newClass ?? source?.ClassName, newProperties, package.Game));
     }
 
     /// <summary>Closes what's open, dropping its edits, as <see cref="OpenAsync"/> replaces it, and shows <paramref name="message"/> in its place if given</summary>
@@ -240,7 +245,7 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
     {
         if (disposed) return false;
         int request = ++openRequest;
-        var opened = await LoadDocumentAsync(open, source, request);
+        var opened = await LoadDocumentAsync(open, package, source, request);
         if (request != openRequest || disposed)
         {
             opened?.Dispose();
@@ -264,6 +269,7 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
             destination = package;
             previewCachesStale = true;
         }
+        if (package != null) LoadPaletteItems(package.Game);
         previewMaterial = source;
         ClearHistory();
         // Inherited values are read again from the parents' files, which may have changed since.
@@ -279,7 +285,7 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
         previewAttempt = -1;
         previewError = null;
         nodeErrors = [];
-        arrangePending = document != null && !document.IsInstance;
+        arrangePending = document != null && !document.IsInstance && document.GraphAvailable;
 
         CloseQuickAdd();
         CancelWireDrag();
@@ -289,9 +295,13 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
         Root.Visibility = isOpen ? Visibility.Visible : Visibility.Collapsed;
         Empty.Visibility = isOpen ? Visibility.Collapsed : Visibility.Visible;
         bool instance = document?.IsInstance == true;
+        bool graphUnavailable = isOpen && !instance && !document.GraphAvailable;
         InstancePanel.Visibility = instance ? Visibility.Visible : Visibility.Collapsed;
-        GraphPanel.Visibility = GraphTools.Visibility = GraphHint.Visibility =
+        GraphPanel.Visibility = GraphTools.Visibility =
             instance ? Visibility.Collapsed : Visibility.Visible;
+        GraphHint.Visibility = instance || graphUnavailable ? Visibility.Collapsed : Visibility.Visible;
+        GraphUnavailablePanel.Visibility = graphUnavailable ? Visibility.Visible : Visibility.Collapsed;
+        GraphGrid.Visibility = Canvas.Visibility = graphUnavailable ? Visibility.Collapsed : Visibility.Visible;
         UpdatePaletteColumn();
         InspectorPanel.Visibility = instance ? Visibility.Collapsed : Visibility.Visible;
         InspectorSplitter.Visibility = instance ? Visibility.Collapsed : Visibility.Visible;
@@ -300,14 +310,16 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
         if (isOpen)
         {
             ShowSaveTarget();
-            PaletteExpander.IsEnabled = PalettePanel.IsEnabled = Canvas.IsEnabled = DetailsSections.IsEnabled = document.GraphAvailable;
+            PaletteExpander.IsEnabled = PalettePanel.IsEnabled = GraphTools.IsEnabled = Canvas.IsEnabled = DetailsSections.IsEnabled = document.GraphAvailable;
         }
         RefreshNodes();
         RefreshActions();
         ShowGraphStatus();
         initialPreviewPending = isOpen;
         ResetPackagePreview();
-        var shape = document?.IsDecal == true ? PlaneShape : SphereShape;
+        var shape = document?.IsMaterialEffect == true ? ScreenShape
+            : document?.IsDecal == true ? PlaneShape
+            : SphereShape;
         shape.IsChecked = true;
         if (isOpen)
         {
@@ -332,13 +344,17 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
         RefreshPreviewStatus();
     }, DispatcherPriority.Background);
 
-    private async Task<MaterialGraphDocument> LoadDocumentAsync(Func<MaterialGraphDocument> open, ExportEntry source, int request)
+    private async Task<MaterialGraphDocument> LoadDocumentAsync(Func<MaterialGraphDocument> open, IMEPackage package, ExportEntry source, int request)
     {
         opening = open != null;
         openingMaterial = opening ? source : null;
         Loading.Visibility = opening ? Visibility.Visible : Visibility.Collapsed;
         LoadingText.Text = source == null ? "Creating material graph…" : $"Loading {source.ObjectName.Instanced}…";
         Root.IsEnabled = !opening;
+        pendingInstancePreview?.Abort();
+        pendingInstancePreview = null;
+        ClearPreview();
+        RefreshPreviewState();
         bool loaded = false;
         try
         {
@@ -347,7 +363,7 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
             // Paint the selection and loading feedback even when the archive is already warm.
             await Dispatcher.Yield(DispatcherPriority.Background);
             if (request != openRequest || disposed) return null;
-            if (source != null && !source.IsA("MaterialInstance")) await MaterialGraphDocument.PreloadArchiveAsync();
+            if (package != null) await MaterialGraphDocument.PreloadArchiveAsync(package.Game);
             if (request != openRequest || disposed) return null;
             // The source package remains on its owning thread; only immutable archive data is preloaded off-thread.
             var result = open();
@@ -366,7 +382,16 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
                 if (!loaded && open != null && !disposed)
                 {
                     if (initialPreviewPending) QueueInitialPreview(request);
-                    else QueuePreviewCompile();
+                    else
+                    {
+                        if (document != null)
+                        {
+                            ShowPreview();
+                            if (document.IsInstance && !document.Draft.InstanceStaticsChanged && IsDirty) QueueInstancePreview();
+                        }
+                        QueuePreviewCompile();
+                    }
+                    RefreshPreviewStatus();
                 }
             }
         }
@@ -425,7 +450,7 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
         Nodes.Clear();
         SelectedNodes.Clear();
         RefreshInstanceParameters();
-        if (document == null || document.IsInstance)
+        if (document == null || document.IsInstance || !document.GraphAvailable)
         {
             updatingGraph = false;
             PropertyChanged?.Invoke(this, new(nameof(CanAutoLayout)));
@@ -436,6 +461,10 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
             texturePreviews.GetAsync, Dispatcher)
         {
             Edit = EditNode,
+            EditStructure = EditNodeStructure,
+            EditCustomCode = OpenCustomCodeDialog,
+            ResolveInputHlslType = input => MaterialGraphInputTypes.InferHlslType(document.Draft, input,
+                (node, reference) => document.GetReference(node, reference, destination)),
             PickAsset = PickTexture,
             RegisterAsset = asset => document.RegisterAsset(asset, destination),
             Package = destination
@@ -554,13 +583,29 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
             return;
         }
 
-        if (input.Input.Source == output.Owner.Node.Id && input.Input.OutputIndex == output.Index && input.Input.Mask == output.Mask &&
-            input.Input.Value?.GetProp<Property>("UseConstant") is not (BoolProperty { Value: true } or IntProperty { Value: not 0 }))
+        if (RejectUnsupportedDirectOutput(input.Input, output))
+            return;
+
+        if (input.Input.Source == output.Owner.Node.Id &&
+            (input.Input.IsDirectReference ||
+             (input.Input.OutputIndex == output.Index && input.Input.Mask == output.Mask &&
+              input.Input.Value?.GetProp<Property>("UseConstant") is not (BoolProperty { Value: true } or IntProperty { Value: not 0 }))))
             return;
 
         var before = document.Snapshot();
-        MaterialGraphDocument.Connect(input.Input, output.Owner.Node.Id, output.Index, output.Mask);
+        MaterialGraphDocument.Connect(input.Input, output.Owner.Node.Id, output.Index, output.Mask, document.Game);
         RecordEdit(before, input.Owner.Node.Id);
+    }
+
+    private static bool IsSupportedDirectOutput(MaterialGraphPin output) =>
+        output.Index == 0 && (!output.Owner.HasChannelOutputs || output.Mask is 0 or 7);
+
+    private bool RejectUnsupportedDirectOutput(MaterialGraphDocument.Input input, MaterialGraphPin output)
+    {
+        if (input is not { IsDirectReference: true } || IsSupportedDirectOutput(output))
+            return false;
+        Status.Text = $"{MaterialGraphNode.ShortName(input.Node.ClassName)}.{input.Label} only accepts an unmasked primary output; insert a ComponentMask to select a channel.";
+        return true;
     }
 
     private bool WouldCycle(MaterialGraphNode target, MaterialGraphNode source)
@@ -772,10 +817,10 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
     {
         get
         {
-            if (document == null || document.IsInstance) return [];
+            if (document == null || document.IsInstance || !document.GraphAvailable) return [];
             if (draftProblemsOf != (document, revision))
             {
-                draftProblems = MaterialGraphDocument.Validate(document.Draft).ToArray();
+                draftProblems = MaterialGraphDocument.Validate(document.Draft, document.Game).ToArray();
                 draftProblemsOf = (document, revision);
             }
             return draftProblems;
@@ -806,6 +851,20 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
         if (details?.View == view) RefreshInspector();
     }
 
+    private void EditNodeStructure(MaterialGraphNode view, Action mutation, bool affectsShaders)
+    {
+        var before = document.Snapshot();
+        mutation();
+        RecordEdit(before, selectedId: view.Node.Id, refresh: true, affectsShaders: affectsShaders);
+    }
+
+    private string OpenCustomCodeDialog(Expressions.MaterialExpressionCustom custom)
+    {
+        var inputs = custom.InputSignatures;
+        return MaterialCustomCodeDialog.Edit(Window.GetWindow(this), custom.Title, custom.FunctionSignature(inputs), custom.Code,
+            inputs, MaterialGraphBuild.FindShaderDirectory(destination?.Game ?? MEGame.LE3));
+    }
+
     private AssetReference PickTexture(string label, MaterialReferenceRequirement requirement) =>
         AssetPickerWindow.Pick(Window.GetWindow(this), declinedAssetDatabasePrompts, new($"Choose {label}", destination, AssetKind.Texture)
         {
@@ -829,22 +888,34 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
             ? SelectedNodes.FirstOrDefault() ?? Nodes.FirstOrDefault(node => !node.IsExpression) : null;
         if (view != null && details?.View == view)
         {
+            DetailsTitle.Text = view.IsExpression ? view.Title : material?.ObjectName.Instanced ?? "New material";
             details.Refresh();
             return;
         }
         details = view == null ? null : new MaterialDetails(view, expandedSections);
         DetailsSections.ItemsSource = details?.Sections;
         DetailsFilter.Visibility = details == null ? Visibility.Collapsed : Visibility.Visible;
-        DetailsTitle.Text = view == null ? SelectedNodes.Count > 1 ? $"{SelectedNodes.Count} expressions selected" : "" :
-            view.IsExpression ? view.Title : material?.ObjectName.Instanced ?? "New material";
-        DetailsClass.Text = view?.Node.ClassName ?? "";
+        DetailsTitle.Text = view == null
+            ? SelectedNodes.Count > 1 ? $"{SelectedNodes.Count} expressions selected"
+            : document is { IsInstance: false, GraphAvailable: false } ? material?.ObjectName.Instanced ?? "" : ""
+            : view.IsExpression ? view.Title : material?.ObjectName.Instanced ?? "New material";
+        DetailsClass.Text = view?.Node.ClassName ?? (document is { IsInstance: false, GraphAvailable: false } ? document.ClassName : "");
         DetailsNote.Text = SelectedNodes.Count > 1 ? "Select one expression to edit its properties." :
-            document is { GraphAvailable: false } ? "The source graph is unavailable, so its properties can't be edited." : "";
+            document is { IsInstance: false, GraphAvailable: false } ? MaterialGraphDocument.GraphUnavailableMessage : "";
         DetailsNote.Visibility = DetailsNote.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         FilterDetails();
     }
 
     private void DetailsFilter_Changed(object sender, RoutedEventArgs e) => FilterDetails();
+
+    private void CustomInputName_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && sender is TextBox box)
+        {
+            box.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+            e.Handled = true;
+        }
+    }
 
     private void FilterDetails()
     {
@@ -860,8 +931,11 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
     private void ShowGraphStatus()
     {
         Status.Text = document == null ? "" :
-            document.IsInstance ? IsDirty ? "Instance parameters edited." : "Edit parameter values. Static switches and masks recompile the instance shaders." :
-            !document.GraphAvailable ? "The source graph is unavailable." :
+            document.IsInstance ? IsDirty ? "Instance parameters edited."
+                : instanceRows.Any(r => r.Parameter.IsReadOnly)
+                    ? "Edit parameter values. Static switches and masks are disabled because the base material's graph is unavailable."
+                    : "Edit parameter values. Static switches and masks recompile the instance shaders." :
+            !document.GraphAvailable ? MaterialGraphDocument.GraphUnavailableMessage :
             document.IsStock ? "Stock material. Save graph edits as a new material with a different name." :
             IsDirty ? "Graph edited." : "Ready.";
     }
@@ -892,9 +966,10 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
     private void RefreshPreviewState()
     {
         //when it isn't updating, an out-of-date preview is of a graph that doesn't compile
-        PreviewState.Text = previewQueued || cancellation != null || updatingInstancePreview ||
-                            pendingInstancePreview?.Status == DispatcherOperationStatus.Pending ? "Updating preview…" :
-            initialPreviewPending || (PreviewViewer.IsLoaded && preview.IsUpdatingPreview) ? "Loading preview…" :
+        PreviewState.Text = opening || initialPreviewPending ? "Loading preview…" :
+            previewQueued || cancellation != null || updatingInstancePreview ||
+            pendingInstancePreview?.Status == DispatcherOperationStatus.Pending ? "Updating preview…" :
+            PreviewViewer.IsLoaded && preview.IsUpdatingPreview ? "Loading preview…" :
             PackageShape.IsChecked == true && PackagePreviewTargets.SelectedItem == null ? packagePreviewStatus :
             previewMaterial == null ? "No preview: the graph doesn't compile" :
             previewRevision != shaderRevision ? document?.IsInstance == true ? "Preview shows the last instance that compiled" : "Preview shows the last graph that compiled" :
@@ -1014,7 +1089,7 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
         // (as the button is)
         if (!SaveCopyButton.IsEnabled)
         {
-            Status.Text = document is { GraphAvailable: false, IsInstance: false } ? "The source graph is unavailable, so it can't be saved as a new material." :
+            Status.Text = document is { GraphAvailable: false, IsInstance: false } ? MaterialGraphDocument.GraphUnavailableMessage :
                 EditorBusyNothingSaved;
             return;
         }
@@ -1057,7 +1132,70 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
         if (PackagePreviewTargets == null) return;
         PackagePreviewControls.Visibility = PackageShape.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         if (PackageShape.IsChecked == true) FindPackagePreviewTargets();
+        UpdateScreenSplitOverlay();
         if (!initialPreviewPending && !opening) ShowPreview();
+    }
+
+    private void PreviewHost_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateScreenSplitOverlay();
+
+    private void UpdateScreenSplitOverlay()
+    {
+        if (ScreenSplitOverlay == null) return;
+        bool show = !opening && !initialPreviewPending && ScreenShape.IsChecked == true && previewMaterial != null;
+        ScreenSplitOverlay.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show)
+        {
+            if (draggingScreenSplit)
+            {
+                draggingScreenSplit = false;
+                ScreenSplitHandle.ReleaseMouseCapture();
+            }
+            return;
+        }
+        double width = ScreenSplitOverlay.ActualWidth;
+        if (width > 0)
+            System.Windows.Controls.Canvas.SetLeft(ScreenSplitHandle, preview.ScreenSplit * width - ScreenSplitHandle.Width * 0.5);
+    }
+
+    private void ScreenSplitHandle_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2)
+        {
+            preview.ScreenSplit = preview.ScreenSplit > 0.01f ? 0f : 0.5f;
+            UpdateScreenSplitOverlay();
+            e.Handled = true;
+            return;
+        }
+        //(the divider keeps its offset from the pointer, so pressing doesn't move it: the first click of a double-click leaves it where it was)
+        screenSplitGrabOffset = e.GetPosition(ScreenSplitOverlay).X - preview.ScreenSplit * ScreenSplitOverlay.ActualWidth;
+        draggingScreenSplit = true;
+        ScreenSplitHandle.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void ScreenSplitHandle_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (!draggingScreenSplit) return;
+        UpdateScreenSplitFromMouse(e);
+        e.Handled = true;
+    }
+
+    private void ScreenSplitHandle_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!draggingScreenSplit) return;
+        draggingScreenSplit = false;
+        ScreenSplitHandle.ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    private void ScreenSplitHandle_LostMouseCapture(object sender, MouseEventArgs e) => draggingScreenSplit = false;
+
+    private void UpdateScreenSplitFromMouse(MouseEventArgs e)
+    {
+        double width = ScreenSplitOverlay.ActualWidth;
+        if (width <= 0) return;
+        preview.ScreenSplit = (float)((e.GetPosition(ScreenSplitOverlay).X - screenSplitGrabOffset) / width);
+        UpdateScreenSplitOverlay();
     }
 
     private void Preview_UpdateScene(object sender, float deltaTime)
@@ -1075,6 +1213,17 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
 
     private void MaterialTime_Changed(object sender, RoutedEventArgs e) => preview.Context.MaterialTimeTicks = ((ToggleButton)sender).IsChecked == true;
 
+    private void ClearPreview()
+    {
+        preview.Clear(int.MaxValue);
+        if (ScreenSplitOverlay != null) ScreenSplitOverlay.Visibility = Visibility.Collapsed;
+        if (draggingScreenSplit)
+        {
+            draggingScreenSplit = false;
+            ScreenSplitHandle.ReleaseMouseCapture();
+        }
+    }
+
     private void ShowPreview(bool preserveCamera = false)
     {
         //once what's shown now is let go
@@ -1090,6 +1239,7 @@ public partial class MaterialGraphEditor : UserControl, IDisposable, INotifyProp
         if (previewMaterial != null && PackageShape.IsChecked == true) ShowPackagePreview(release, preserveCamera);
         else if (previewMaterial != null) preview.ShowMaterial(previewMaterial, previewShape, release, preserveCamera: preserveCamera);
         else preview.ShowNothing(release);
+        UpdateScreenSplitOverlay();
         RaisePreviewChanged();
     }
 

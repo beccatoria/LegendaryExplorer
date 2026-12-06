@@ -26,12 +26,14 @@ public class MaterialGraphMergeTests
     public static void Initialize(TestContext _) => LegendaryExplorerCoreLib.InitLib(TaskScheduler.Default);
 
     [TestMethod]
-    public void EmbeddedArchiveAndGraphEdits_WorkWithoutChangingPackages()
+    [DataRow(MEGame.LE2)]
+    [DataRow(MEGame.LE3)]
+    public void EmbeddedArchiveAndGraphEdits_WorkWithoutChangingPackages(MEGame game)
     {
-        using var archive = new MaterialGraphArchive(MEGame.LE3);
+        using var archive = new MaterialGraphArchive(game);
         Assert.IsGreaterThan(0, archive.MaterialCount);
         archive.Preload();
-        using var document = new MaterialGraphDocument(null, "Material");
+        using var document = new MaterialGraphDocument(null, "Material", game: game);
         var before = document.Snapshot();
         var constant = document.Add("MaterialExpressionConstant", new Point(50, 100));
         constant.Properties.AddOrReplaceProp(new FloatProperty(.4f, "R"));

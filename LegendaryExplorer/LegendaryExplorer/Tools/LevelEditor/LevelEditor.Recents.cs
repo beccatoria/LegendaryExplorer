@@ -247,7 +247,7 @@ public partial class LevelEditor
                     string path = paths[i];
                     await AddLevelFile(path, token, i + 1, paths.Length).ConfigureAwait(true);
                     var openFile = OpenFiles.LastOrDefault(f => IsSameFile(f.FilePath, path));
-                    if (openFile is not null && savedReadOnly.Contains(path)) openFile.IsReadOnly = true;
+                    if (openFile is not null && savedReadOnly.Contains(path)) openFile.SetReadOnlyDirect(true);
                 }
                 token.ThrowIfCancellationRequested();
                 ApplyViewState(savedView);

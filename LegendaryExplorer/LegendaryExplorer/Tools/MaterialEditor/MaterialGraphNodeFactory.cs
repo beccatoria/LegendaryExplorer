@@ -18,6 +18,12 @@ internal sealed record MaterialGraphNodeContext(
 {
     /// <summary>Makes an edit to a node: the node, the edit, and whether it changes something the material's shaders are compiled from</summary>
     internal Action<MaterialGraphNode, Action, bool> Edit { get; init; }
+    /// <summary>Makes a structural edit to a node (such as adding, removing or renaming custom inputs), refreshing the graph's pins and wires</summary>
+    internal Action<MaterialGraphNode, Action, bool> EditStructure { get; init; }
+    /// <summary>Opens the expanded HLSL editor dialog for a <see cref="MaterialExpressionCustom"/>, returning the edited code or null if cancelled</summary>
+    internal Func<MaterialExpressionCustom, string> EditCustomCode { get; init; }
+    /// <summary>Infers the HLSL parameter type for a wired input in the current draft graph</summary>
+    internal Func<MaterialGraphDocument.Input, MaterialGraphInputTypes.HlslType> ResolveInputHlslType { get; init; }
     internal Func<string, MaterialReferenceRequirement, LegendaryExplorer.Tools.LevelEditor.AssetReference> PickAsset { get; init; }
     internal Func<LegendaryExplorer.Tools.LevelEditor.AssetReference, int> RegisterAsset { get; init; }
     /// <summary>The package the material is in, whose imports and exports its references can be to</summary>
@@ -67,10 +73,11 @@ internal static class MaterialGraphPinDiscovery
 {
     internal static void AddInputs(MaterialGraphNode owner)
     {
-        var order = GlobalUnrealObjectInfo.GetAllProperties(owner.Context.Package?.Game ?? MEGame.LE3, owner.Node.ClassName)
+        var game = owner.Context.Package?.Game ?? MEGame.LE3;
+        var order = GlobalUnrealObjectInfo.GetAllProperties(game, owner.Node.ClassName)
             .Select(p => p.Key).Distinct().Select((name, index) => (name, index))
             .ToDictionary(item => item.name, item => item.index);
-        foreach (var input in MaterialGraphDocument.Inputs(owner.Node).OrderBy(input => order.GetValueOrDefault(input.Name, int.MaxValue)))
+        foreach (var input in MaterialGraphDocument.Inputs(owner.Node, game).OrderBy(input => order.GetValueOrDefault(input.Name, int.MaxValue)))
             owner.Inputs.Add(new(owner, input.Label, input));
     }
 }

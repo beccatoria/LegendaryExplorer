@@ -130,9 +130,9 @@ public class LevelEditorLoadWorkflowTests
             LevelEditorTestHost.Invoke(editor, "CloseAllFiles");
             Assert.IsNull(editor.SelectedActor);
             Assert.IsNull(editor.ActiveTransformGroup);
-            Assert.IsNull(editor.RenderContext.SelectedActor);
+            Assert.IsEmpty(editor.RenderContext.SelectedActors);
             Assert.IsNull(editor.RenderContext.SelectedBioStageMarker);
-            Assert.IsNull(editor.RenderContext.TransformWidget.Attach);
+            Assert.IsNull(editor.RenderContext.TransformWidget.PivotActor);
             Assert.IsFalse(editor.RenderContext.TransformWidget.IsDragging);
             Assert.IsNull(lastClick.GetValue(editor.RenderContext));
             return Task.CompletedTask;

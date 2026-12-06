@@ -61,7 +61,7 @@ internal abstract class MaterialGraphPropertyEditor(MaterialGraphNode owner, Pro
         var info = GlobalUnrealObjectInfo.GetPropertyInfo(game, name, owner.Node.ClassName);
         // (the object a class defaults a reference to is DefaultReference's)
         if (info.Type == PropertyType.ObjectProperty) return new ObjectProperty(0, name);
-        var property = MaterialGraphEditableProperties.Defaults(owner.Node).GetProp<Property>(name) ??
+        var property = MaterialGraphEditableProperties.Defaults(owner.Node, game).GetProp<Property>(name) ??
             GlobalUnrealObjectInfo.GetDefaultProperty(game, name, info, null, null);
         // An enum the defaults don't set is zero, its first value: not None, which it doesn't have
         if (property is EnumProperty { Value.Name: "None" } unset && GlobalUnrealObjectInfo.GetEnumValues(game, unset.EnumType) is [var first, ..])
@@ -78,14 +78,17 @@ internal abstract class MaterialGraphPropertyEditor(MaterialGraphNode owner, Pro
     /// The node's own editors, which it shows inline, for each of its editable properties that has one the canvas can show: not a reference to an object
     /// other than a texture, or a struct's field, which only the details pane has
     /// </summary>
-    internal static IEnumerable<MaterialGraphPropertyEditor> Create(MaterialGraphNode owner) =>
-        MaterialGraphEditableProperties.For(owner.Node).Where(ShownInline).SelectMany(editable => For(owner, editable));
+    internal static IEnumerable<MaterialGraphPropertyEditor> Create(MaterialGraphNode owner)
+    {
+        var game = GameOf(owner);
+        return MaterialGraphEditableProperties.For(owner.Node, game).Where(editable => ShownInline(editable, game)).SelectMany(editable => For(owner, editable));
+    }
 
     // (decided before making them: For makes a struct's, other than a color's, for its fields; Desc has its own bubble above the node)
-    private static bool ShownInline(MaterialGraphEditableProperties.Editable editable) => editable.Name != "Desc" && editable.Info.Type switch
+    private static bool ShownInline(MaterialGraphEditableProperties.Editable editable, MEGame game) => editable.Name != "Desc" && editable.Info.Type switch
     {
         PropertyType.StructProperty => editable.Info.Reference == "LinearColor",
-        PropertyType.ObjectProperty => editable.Info.Reference is { } declared && GlobalUnrealObjectInfo.IsA(declared, "Texture", MEGame.LE3),
+        PropertyType.ObjectProperty => editable.Info.Reference is { } declared && GlobalUnrealObjectInfo.IsA(declared, "Texture", game),
         _ => true
     };
 
@@ -95,10 +98,11 @@ internal abstract class MaterialGraphPropertyEditor(MaterialGraphNode owner, Pro
     /// </summary>
     internal static IEnumerable<MaterialGraphPropertyEditor> For(MaterialGraphNode owner, MaterialGraphEditableProperties.Editable editable)
     {
+        var game = GameOf(owner);
         var template = Template(owner, editable.Name.Instanced);
         if (template is StructProperty { StructType: not "LinearColor" } structure)
         {
-            foreach (var field in MaterialGraphEditableProperties.Fields(structure.StructType))
+            foreach (var field in MaterialGraphEditableProperties.Fields(structure.StructType, game))
                 if (structure.Properties.GetProp<Property>(field.Name) is { } fieldTemplate &&
                     For(owner, fieldTemplate, field.Info, structure.StructType, editable.Name) is { } fieldEditor)
                     yield return fieldEditor;
@@ -118,8 +122,8 @@ internal abstract class MaterialGraphPropertyEditor(MaterialGraphNode owner, Pro
             StructProperty { StructType: "LinearColor" } => new MaterialColorEditor(owner, template) { Struct = structName },
             // (the texture editor registers what it picks as a node property: not a struct field)
             ObjectProperty when !structName.HasValue && info.Reference is { } declared => GlobalUnrealObjectInfo.IsA(declared, "Texture", GameOf(owner))
-                ? new MaterialTextureEditor(owner, template, MaterialReferenceRequirement.For(container, template.Name.Name, declared))
-                : new MaterialObjectEditor(owner, template, MaterialReferenceRequirement.For(container, template.Name.Name, declared)),
+                ? new MaterialTextureEditor(owner, template, MaterialReferenceRequirement.For(container, template.Name.Name, declared, GameOf(owner)))
+                : new MaterialObjectEditor(owner, template, MaterialReferenceRequirement.For(container, template.Name.Name, declared, GameOf(owner))),
             _ => null
         };
 
@@ -129,7 +133,7 @@ internal abstract class MaterialGraphPropertyEditor(MaterialGraphNode owner, Pro
     public string SerializedNames => Struct is { } structName ? $"{structName.Instanced}.{Name}" : string.Join(", ", PropertyNames);
 
     /// <summary>Whether what it edits has a value other than its class's default (a reference, another object, None included)</summary>
-    public bool IsModified => Struct.HasValue ? !SameValue(Current, template) : PropertyNames.Any(name =>
+    public virtual bool IsModified => Struct.HasValue ? !SameValue(Current, template) : PropertyNames.Any(name =>
         Owner.Node.Properties.GetProp<Property>(NameReference.FromInstancedString(name)) is { } set &&
         (set is ObjectProperty ? IsMissing || !Same(ReferencePathOf, ClassDefault?.Path) : !SameValue(set, Template(Owner, name))));
 
@@ -142,7 +146,7 @@ internal abstract class MaterialGraphPropertyEditor(MaterialGraphNode owner, Pro
     private string OwnReferencePath => References ? Owner.Context.ResolveReference(Owner.Node, ((ObjectProperty)Current).Value)?.InstancedFullPath : null;
 
     /// <summary>The object the node's class defaults the reference to, which it has while it doesn't set its own; null for None</summary>
-    protected (string Path, string ClassName)? ClassDefault => MaterialGraphEditableProperties.DefaultReference(Owner.Node, template.Name);
+    protected (string Path, string ClassName)? ClassDefault => MaterialGraphEditableProperties.DefaultReference(Owner.Node, template.Name, GameOf(Owner));
 
     /// <summary>Whether the node sets the reference itself, to an object or to None</summary>
     protected bool SetsReference => Owner.Node.Properties.GetProp<ObjectProperty>(template.Name) != null;
@@ -164,7 +168,7 @@ internal abstract class MaterialGraphPropertyEditor(MaterialGraphNode owner, Pro
     /// Gives what it edits its class's default value, as one edit: a node's properties are no longer serialized; a struct's field is set to the struct's
     /// default
     /// </summary>
-    internal void Reset()
+    internal virtual void Reset()
     {
         if (!IsModified) return;
         if (Struct.HasValue) Commit(template.DeepClone());

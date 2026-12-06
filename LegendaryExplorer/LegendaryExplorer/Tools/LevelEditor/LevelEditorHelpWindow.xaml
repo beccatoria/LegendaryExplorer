@@ -69,7 +69,8 @@
                 In the World Outliner, when sorting by Groups, you may toggle the visibility of actors in each group on or off. Note that some groups are hidden by default!
                 Also hidden by default are any actors that are marked hidden in their properties.
                 To show these actors, you must toggle hidden actors visible in the viewport toolbar's Show menu.
-                Irrespective of their group visibility or hidden status, actors will always be visible while selected.
+                Category visibility, individual hides and the render-distance limit still apply while an actor is selected.
+                Ctrl+Shift+V hides the selected actors, or shows them again if they are all hidden. The View menu can show all individually hidden actors.
             </TextBlock>
 
             <TextBlock Style="{StaticResource HelpHeading}" Text="Actor Transform"/>
@@ -80,6 +81,12 @@
                 You can also choose whether the gizmo operates in the actor's local coordinates, or in world coordinates.
                 You can also change the Transform settings: whether snapping is used and what the increments are,
                 and what the increments are when you use the arrow keys in the Transform text boxes in the details pane.
+                To select multiple actors, use Ctrl+Click (toggle) or Shift+Click (add) in the viewport, or Ctrl+Click (toggle) or Shift+Click (range) in the World Outliner, and press Escape to clear the selection.
+                The transform gizmo pivots around the last-selected (active) actor, and Delete, Duplicate, Alt+Drag, Copy/Paste, Focus Camera (F), and Upgrade to Actor apply to all selected actors together.
+                To remember a selection, use Groups → Group Selected Actors (Ctrl+G). Groups → Reselect Group brings it back after other selections.
+                With the whole remembered group selected, the Transform number boxes and nudge buttons edit the group through its lead actor.
+                Numeric scaling keeps actors in place; scaling with the gizmo also scales their spacing around the pivot.
+                Ctrl+Shift+G forgets the group.
             </TextBlock>
 
             <TextBlock Style="{StaticResource HelpHeading}" Text="New Actor Placement"/>

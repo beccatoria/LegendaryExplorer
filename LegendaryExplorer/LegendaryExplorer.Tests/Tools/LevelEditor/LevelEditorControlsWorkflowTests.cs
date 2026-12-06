@@ -52,7 +52,7 @@ public class LevelEditorControlsWorkflowTests
             var outliner = (ListBox)editor.FindName("MeshExportsList");
             outliner.SelectedItems.Add(first);
             outliner.SelectedItems.Add(second);
-            editor.SelectedActor = second;
+            ((IActorEditorContext)editor).Select([first, second]);
             Invoke(editor, "CreateActorGroupFromSelection");
             Assert.IsTrue(editor.HasActiveTransformGroup);
             editor.ToggleSelectedActorVisibilityCommand.Execute(first);
@@ -67,7 +67,9 @@ public class LevelEditorControlsWorkflowTests
             Assert.IsFalse(editor.RenderContext.IndividualVisibility.IsHidden(firstDraftKey));
             Assert.IsFalse(editor.RenderContext.IsActorVisible(first));
             CollectionAssert.AreEquivalent(new[] { first, second }, outliner.SelectedItems.Cast<ActorProxy>().ToList());
-            Assert.AreSame(second, editor.SelectedActor);
+            Assert.IsNull(editor.SelectedActor);
+            Assert.AreSame(second, editor.PrimarySelectedActor);
+            Assert.AreSame(second, editor.NumericTransformActor);
             CollectionAssert.AreEquivalent(new[] { first, second }, editor.ActiveTransformGroup.Members.ToList());
             Assert.IsFalse(editor.UndoHistory.CanUndo, "Upstream commit clears the preceding undo history.");
             var firstBefore = first.SnapshotTransform();

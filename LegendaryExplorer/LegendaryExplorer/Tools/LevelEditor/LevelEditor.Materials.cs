@@ -27,8 +27,8 @@ internal sealed record MaterialTarget(ActorProxy Actor, AssetReference Current, 
 {
     public IMEPackage Package => Actor.Package;
 
-    /// <summary>Whether the material editor edits <paramref name="package"/>'s materials: it's an LE3 or LMP PC package</summary>
-    public static bool IsSupported(IMEPackage package) => package is { Platform: MEPackage.GamePlatform.PC } && package.Game.IsLEGame3();
+    /// <summary>Whether the material editor edits <paramref name="package"/>'s materials: it's an LE2, LE3 or LMP PC package</summary>
+    public static bool IsSupported(IMEPackage package) => package is { Platform: MEPackage.GamePlatform.PC } && MaterialGraphDocument.IsSupportedGame(package.Game);
 }
 
 public partial class LevelEditor
@@ -181,7 +181,7 @@ public partial class LevelEditor
     //says why the material editor can't be opened for target now, if it can't: its material is needed to edit it or make an instance of it
     private bool MaterialToolRefused(MaterialTarget target, bool needsMaterial, string caption)
     {
-        string refusal = !MaterialTarget.IsSupported(target.Package) ? "The material editor edits LE3 and LMP levels' materials."
+        string refusal = !MaterialTarget.IsSupported(target.Package) ? "The material editor edits LE2, LE3 and LMP levels' materials."
             : SceneMutationRefusal is { } busy ? busy
             : target.Actor.IsDisposed ? "It isn't in the scene."
             : target.Actor.PendingDeletion is not null ? "It's being deleted."
@@ -241,9 +241,18 @@ public partial class LevelEditor
         if (MaterialToolRefused(target, needsMaterial: true, caption)) return;
         var actor = target.Actor;
         var level = target.Package;
+        var parentRef = actor.OwningFile.Materials is { } existingWorkspace
+            ? Committed(target, existingWorkspace, RenderContext.PackageCache)
+            : target.Current;
+        if (parentRef?.Find(RenderContext.PackageCache) is { } parentEntry &&
+            !MaterialInstanceParameters.CanCreateInstance(parentEntry, out string refusal, RenderContext.PackageCache))
+        {
+            MessageBox.Show(this, refusal, caption, MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
         var answer = MessageBox.Show(this, $"Make the instance of {target.Current.Name} local to {actor.ActorName}?\n\n" +
-            $"Yes: it's saved inside {actor.ActorName}, for it alone, and is deleted with it.\n" +
-            $"No: it's saved in one of {TemporaryPackages.FileName(level.FilePath)}'s packages, where other actors can use it too.",
+            $"Yes: it's saved inside {actor.ActorName}.\n" +
+            $"No: it's saved as an asset in {TemporaryPackages.FileName(level.FilePath)}, where other actors can use it.",
             caption, MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         if (answer == MessageBoxResult.Cancel) return;
         var owner = answer == MessageBoxResult.Yes ? actor.Export : null;
@@ -417,9 +426,9 @@ public partial class LevelEditor
         string copyName = applied.Written.ObjectName.Instanced, originalName = original.ObjectName.Instanced;
         string kept = keeping.Count == 0 ? "" : $"\n\n{keeping.Count} instance{(keeping.Count == 1 ? "" : "s")} of it with shaders compiled for {originalName} " +
             $"(theirs, or those of instances of them) keep using {originalName}: {string.Join(", ", keeping.Take(5).Select(k => k.ObjectName.Instanced))}{(keeping.Count > 5 ? ", \u2026" : "")}.";
-        var answer = MessageBox.Show(session.Dialog, $"{copyName} is an edited copy of {originalName}. Use it everywhere {session.File.FileName} uses {originalName}?\n\n" +
-            $"Yes: once committed, every reference to {originalName} in the level is to {copyName}. Until then the level is drawn so.\n" +
-            $"No: only {session.Target.Label} uses it. The level shows the editor's preview no more, until it's closed and {session.Target.Label} has it.{kept}",
+        var answer = MessageBox.Show(session.Dialog, $"Replace all references to {originalName} with {copyName}?\n\n" +
+            $"Yes: once committed, every reference to {originalName} in the level is changed to {copyName}. Until then the level is drawn so.\n" +
+            $"No: only {session.Target.Label} uses the new material. The level will not reflect the material editor's preview until it's closed and the new material is applied to {session.Target.Label}.{kept}",
             "Use the edited copy", MessageBoxButton.YesNo, MessageBoxImage.Question);
         session.Swapped = answer == MessageBoxResult.Yes;
         if (session.Swapped) session.Workspace.AddSwap(original, applied.Written, keeping);
@@ -552,8 +561,9 @@ public partial class LevelEditor
 
     /// <summary>A material edit session, undone and redone as a whole: its level's uncommitted materials before and after it</summary>
     private sealed class MaterialSessionAction(LevelEditor editor, OpenLevelFile file, MaterialWorkspace.State before, MaterialWorkspace.State after,
-        string description) : IUndoAction
+        string description) : IFileUndoAction
     {
+        public OpenLevelFile File => file;
         public string Description => description;
         public void Undo() => editor.RestoreWorkspace(file, before);
         public void Redo() => editor.RestoreWorkspace(file, after);
