@@ -220,7 +220,6 @@ public class MaterialShaderCompilationServiceTests
     [TestMethod]
     [DataRow(MEGame.ME3)]
     [DataRow(MEGame.ME2)]
-    [DataRow(MEGame.LE1)]
     public async Task UnsupportedGameMaterial_IsUnsupported(MEGame game)
     {
         var probe = new Probe();
@@ -233,11 +232,14 @@ public class MaterialShaderCompilationServiceTests
     }
 
     [TestMethod]
-    public async Task LE2Material_IsSupported()
+    [DataRow(MEGame.LE1)]
+    [DataRow(MEGame.LE2)]
+    [DataRow(MEGame.LE3)]
+    public async Task LegendaryEditionMaterial_IsSupported(MEGame game)
     {
         var probe = new Probe();
         var backend = new FakeBackend();
-        var result = await Enabled(backend).CompileMaterialAsync(Request(CreateMaterial(MEGame.LE2), probe));
+        var result = await Enabled(backend).CompileMaterialAsync(Request(CreateMaterial(game), probe));
         Assert.AreEqual(MaterialShaderCompileOutcome.SucceededFragment, result.Outcome);
         Assert.AreEqual(1, backend.CreateSessionCalls);
     }

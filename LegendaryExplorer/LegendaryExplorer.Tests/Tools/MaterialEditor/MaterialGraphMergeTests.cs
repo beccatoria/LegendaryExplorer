@@ -26,6 +26,7 @@ public class MaterialGraphMergeTests
     public static void Initialize(TestContext _) => LegendaryExplorerCoreLib.InitLib(TaskScheduler.Default);
 
     [TestMethod]
+    [DataRow(MEGame.LE1)]
     [DataRow(MEGame.LE2)]
     [DataRow(MEGame.LE3)]
     public void EmbeddedArchiveAndGraphEdits_WorkWithoutChangingPackages(MEGame game)

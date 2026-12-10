@@ -28,7 +28,12 @@ public class BioStageCommitTests
         using var file = new OpenLevelFile(null, package, levelExport);
         var stageExport = Create(package, levelExport, "Stage", "BioStage", []);
         var meshExport = Create(package, null, "StageMesh", "SkeletalMesh", []);
+        var originalMaterial = Create(package, null, "OriginalStageMaterial", "Material", []);
+        var chosenMaterial = Create(package, null, "ChosenStageMaterial", "Material",
+            [new BoolProperty(true, "bUsedWithSkeletalMesh"), new BoolProperty(false, "bUsedWithDecals"),
+             new BoolProperty(false, "bUsedWithFogVolumes"), new BoolProperty(false, "bUsedAsSpecialEngineMaterial")]);
         var skeleton = SkeletalMesh.Create();
+        skeleton.Materials = [originalMaterial.UIndex];
         skeleton.RefSkeleton = [new MeshBone { Name = "node1", Orientation = Quaternion.Identity, Position = new Vector3(1, 2, 3), ParentIndex = -1 }];
         meshExport.WriteBinary(skeleton);
         var component = Create(package, stageExport, "StageComponent", "SkeletalMeshComponent", [new ObjectProperty(meshExport, "SkeletalMesh")]);
@@ -44,6 +49,10 @@ public class BioStageCommitTests
         levelExport.WriteBinary(level);
         Assert.HasCount(1, stage.StageMarkers);
         stage.StageMarkers[0].XPos = 42;
+        Assert.IsTrue(stage.MeshComponent.CanChooseMaterials);
+        Assert.HasCount(1, stage.MeshComponent.MaterialSlots);
+        stage.MeshComponent.ChooseMaterial(0, AssetReference.To(chosenMaterial));
+        Assert.AreEqual(42f, stage.StageMarkers[0].XPos, "Refreshing materials must preserve pending marker edits.");
         Assert.AreEqual(1f, meshExport.GetBinaryData<SkeletalMesh>().RefSkeleton[0].Position.X);
 
         try
@@ -59,6 +68,8 @@ public class BioStageCommitTests
         Assert.AreEqual(1f, meshExport.GetBinaryData<SkeletalMesh>().RefSkeleton[0].Position.X);
         Assert.AreEqual(42f, stage.StageMarkers[0].XPos);
         Assert.IsTrue(stage.IsDirty, "The failed transaction must keep the pending marker edit.");
+        Assert.IsNull(component.GetProperty<ArrayProperty<ObjectProperty>>("Materials"), "The failed commit must roll back the material override too.");
+        Assert.IsTrue(stage.MeshComponent.HasChosenMaterials);
         Assert.AreSame(package, stage.StageMarkersPackage);
         file.Actors.Remove(failure);
         failure.Dispose();
@@ -66,6 +77,8 @@ public class BioStageCommitTests
         ActorCommit.Commit([file]);
 
         Assert.AreEqual(42f, meshExport.GetBinaryData<SkeletalMesh>().RefSkeleton[0].Position.X);
+        Assert.AreEqual(chosenMaterial.UIndex, component.GetProperty<ArrayProperty<ObjectProperty>>("Materials")[0].Value);
+        Assert.IsFalse(stage.MeshComponent.HasChosenMaterials);
         Assert.IsFalse(stage.IsDirty);
         Assert.IsNull(stage.StageMarkersPackage);
         context.RenderContext.UnloadLevel();
