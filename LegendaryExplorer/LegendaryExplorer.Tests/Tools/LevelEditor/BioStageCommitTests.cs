@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using LegendaryExplorer.Tools.LevelEditor;
 using LegendaryExplorer.Tools.LevelEditor.Scene3D;
@@ -104,6 +105,9 @@ public class BioStageCommitTests
         context.RenderContext.LoadActors([stage]);
         var node = stage.StageMarkers.Single(marker => marker.BoneName == "node1");
         var removedCamera = stage.StageMarkers.Single(marker => marker.BoneName == "cam1");
+        var hitActor = typeof(LevelEditorRenderContext).GetMethod("HitActor", BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.AreSame(stage, hitActor.Invoke(null, [node]), "The shared mouse/controller hit routing must recognize stage nodes.");
+        Assert.AreSame(stage, hitActor.Invoke(null, [removedCamera]), "Stage camera markers must remain selectable too.");
         int nodeHit = node.HitID;
         context.RenderContext.SelectedBioStageMarker = removedCamera;
         node.XPos = 42;

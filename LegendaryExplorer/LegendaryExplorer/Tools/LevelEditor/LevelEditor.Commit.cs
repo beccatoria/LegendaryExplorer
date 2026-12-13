@@ -210,6 +210,7 @@ public partial class LevelEditor
             MessageBox.Show(this, error.Message, "Commit Changes");
             return false;
         }
+        var movedReplacements = new Dictionary<ActorProxy, ActorProxy>();
         using (migration)
         {
             // Before the commit begins, which then installs them: the shaders of the terrains its materials change, compiled with progress shown
@@ -227,7 +228,7 @@ public partial class LevelEditor
             var groupBeforeCommit = ActiveTransformGroup;
             var visibilityBeforeCommit = Actors.Concat(pendingDeletionActors.Where(actor => files.Contains(actor.OwningFile)))
                 .Distinct().ToDictionary(actor => actor, actor => actor.IndividualVisibilityKey);
-            var replacements = new Dictionary<ActorProxy, ActorProxy>();
+            var replacements = movedReplacements;
             Mouse.OverrideCursor = Cursors.Wait;
             try { ActorCommit.Commit(OpenFiles.Where(files.Contains).ToList(), migration.Apply, migration.Moves.Select(m => (ActorProxy)m.Actor).ToHashSet(), sources, terrainBuilds: terrainBuilds); }
             catch (Exception error) when (error is not OutOfMemoryException) { failure = error; }
@@ -243,7 +244,6 @@ public partial class LevelEditor
             }
             foreach (var (owner, target) in linkedStages) RegisterLinkedFileEdits(owner, target);
             ClearCommittedMaterials(OpenFiles.Where(files.Contains));
-            var movedReplacements = replacements;
             if (migration.Moves.Count > 0)
             {
                 var removedMoves = new List<ActorProxy>(migration.Moves.Count);
@@ -272,6 +272,7 @@ public partial class LevelEditor
         //(undone pastes go with the history, which releases their copied actors. A committed paste's view still has its copied actor until it's drawn from
         //its export: ProcessPreviewUpdates)
         ClearUndoHistory();
+        PruneSelectionHistory(movedReplacements.ToDictionary(pair => pair.Key.Id, pair => pair.Value.Id));
         //(the history's steps, and the committed actors' picks, are let go of: an empty history raises nothing)
         ReleaseUnused();
         return true;

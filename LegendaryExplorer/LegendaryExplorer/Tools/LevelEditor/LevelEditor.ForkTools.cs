@@ -329,11 +329,11 @@ public partial class LevelEditor
 
 
 
-    private void SetOutlinerSelection(IEnumerable<ActorProxy> actors, ActorProxy primary, bool updateGroup = false)
+    private void SetOutlinerSelection(IEnumerable<ActorProxy> actors, ActorProxy primary, bool recordHistory = true)
     {
         var ordered = actors.Where(actor => actor is not null && Actors.Contains(actor)).Distinct().ToList();
         if (primary is not null && ordered.Remove(primary)) ordered.Add(primary);
-        SetSelection(ordered, focus: false);
+        SetSelection(ordered, focus: false, recordHistory: recordHistory);
     }
 
     void IActorEditorContext.OnStageMarkersRefreshed(BioStageActorProxy stage)
@@ -535,7 +535,7 @@ public partial class LevelEditor
             ? Resolve(group.LeadActor) : groupMembers?.FirstOrDefault();
         ActiveTransformGroup = groupMembers is { Count: >= 2 }
             ? new ActorTransformGroup(group.Name, groupLead, groupMembers) : null;
-        SetOutlinerSelection(selection.Select(Resolve), Resolve(primary));
+        SetOutlinerSelection(selection.Select(Resolve), Resolve(primary), recordHistory: false);
     }
     private void CopyCameraCoordinatesMenuItem_Click(object sender, RoutedEventArgs e)
     {

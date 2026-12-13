@@ -31,11 +31,13 @@ public class LevelEditorLayoutTests
                     new Uri("/LegendaryExplorer;component/AppResources.xaml", UriKind.Relative));
                 var editor = new LegendaryExplorer.Tools.LevelEditor.LevelEditor(false, persistRecentSets: false);
                 foreach (string name in new[] { "SceneViewer", "MeshExportsList", "ActorFilter_TextBox", "Goto_TextBox",
-                    "DisplayFilters_Menu", "ActorTransformPanel", "WelcomePanel", "Recents_MenuItem", "UndoMenuItem", "RedoMenuItem" })
+                    "DisplayFilters_Menu", "ActorTransformPanel", "WelcomePanel", "Recents_MenuItem", "UndoButton", "RedoButton" })
                 {
                     Assert.IsNotNull(editor.FindName(name), name);
                 }
                 Assert.IsTrue(editor.RenderContext.UseGameShaders);
+                Assert.AreSame(editor.UndoCommand, ((HistoryButton)editor.FindName("UndoButton")).Command);
+                Assert.AreSame(editor.RedoCommand, ((HistoryButton)editor.FindName("RedoButton")).Command);
                 Assert.AreEqual(ViewportLightingMode.Level, editor.LightingMode);
                 Assert.IsTrue(editor.UseDynamicLighting);
                 Assert.IsTrue(editor.UseLightMaps);

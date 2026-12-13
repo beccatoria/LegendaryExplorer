@@ -1,3 +1,4 @@
+using LegendaryExplorer.Tools.LevelEditor;
 using LegendaryExplorer.Tools.LevelEditor.Scene3D;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Numerics;
@@ -98,6 +99,29 @@ public class CameraMomentumTests
         using var cache = context.PackageCache;
         context.MouseScroll(120, modifiers);
         Assert.AreEqual(distance, context.Camera.Position.Length(), 0.001f);
+    }
+
+    [TestMethod]
+    public void ControllerFlight_CoastsOnReleaseAndStopsOnDisconnect()
+    {
+        var context = new ControllerContext { Input = new GamepadInput(Vector2.UnitY, Vector2.Zero, 0) };
+        using var cache = context.PackageCache;
+        context.Camera.FirstPerson = true;
+        context.UpdateCameraMovement(.2f, ModifierKeys.None);
+        var moving = context.Camera.Position;
+        context.Input = new GamepadInput(Vector2.Zero, Vector2.Zero, 0);
+        context.UpdateCameraMovement(.1f, ModifierKeys.None);
+        Assert.IsGreaterThan(0f, Vector3.Distance(moving, context.Camera.Position));
+        context.Input = null;
+        var disconnected = context.Camera.Position;
+        context.UpdateCameraMovement(.1f, ModifierKeys.None);
+        Assert.AreEqual(disconnected, context.Camera.Position);
+    }
+
+    private sealed class ControllerContext() : MeshRenderContext(sharePackages: false)
+    {
+        internal GamepadInput? Input;
+        internal override GamepadInput? GetCameraGamepadInput(float timestep) => Input;
     }
 
     private static MeshRenderContext CreateContext()

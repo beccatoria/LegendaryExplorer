@@ -224,6 +224,104 @@ public class UpstreamSelectionMergeTests
         finally { File.Delete(settings); }
     }
 
+    [TestMethod]
+    public async Task SelectionHistory_RestoresRememberedGroupPivotAndNumericEdits()
+    {
+        using var package = MEPackageHandler.CreateMemoryEmptyPackage("GroupSelectionHistory.pcc", MEGame.LE2);
+        await LevelEditorTestHost.RunAsync(editor =>
+        {
+            var (_, first, second, other) = Populate(editor, package);
+            Pick(editor, first, SelectionAction.Replace);
+            Pick(editor, second, SelectionAction.Add);
+            editor.GroupSelectedActorsCommand.Execute(null);
+            var group = editor.ActiveTransformGroup;
+            Pick(editor, other, SelectionAction.Replace);
+            editor.SelectionBackCommand.Execute(null);
+            CollectionAssert.AreEqual(new[] { first, second }, editor.SelectedActors.ToArray());
+            Assert.AreSame(second, editor.RenderContext.TransformWidget.PivotActor);
+            Assert.AreSame(second, editor.NumericTransformActor);
+            Assert.AreSame(group, editor.ActiveTransformGroup);
+            var before = first.SnapshotTransform();
+            editor.TransformNudgeCommand.Execute("T+X");
+            Assert.AreNotEqual(before, first.SnapshotTransform());
+            editor.Undo();
+            Assert.AreEqual(before, first.SnapshotTransform());
+            editor.SelectionForwardCommand.Execute(null);
+            Assert.AreSame(other, editor.PrimarySelectedActor);
+            editor.ReselectGroupCommand.Execute(null);
+            editor.SelectionBackCommand.Execute(null);
+            Assert.AreSame(other, editor.PrimarySelectedActor, "Reselect Group should be a normal selection-history step.");
+            editor.SelectionForwardCommand.Execute(null);
+            Assert.AreSame(second, editor.NumericTransformActor);
+            return Task.CompletedTask;
+        }).WaitAsync(TimeSpan.FromSeconds(20));
+    }
+
+    [TestMethod]
+    public async Task FileVisibility_DoesNotForgetIndividualHidesOrRememberedGroup()
+    {
+        string settings = Path.Combine(Path.GetTempPath(), $"LEX-FileHides-{Guid.NewGuid():N}.json");
+        try
+        {
+            using var package = MEPackageHandler.CreateMemoryEmptyPackage("FileHides.pcc", MEGame.LE2);
+            await LevelEditorTestHost.RunAsync(editor =>
+            {
+                var (file, first, second, _) = Populate(editor, package);
+                editor.SetIndividualVisibilityStore(new EditorActorVisibility(settings));
+                ((IActorEditorContext)editor).Select([first, second]);
+                editor.GroupSelectedActorsCommand.Execute(null);
+                var group = editor.ActiveTransformGroup;
+                editor.ToggleSelectedActorVisibilityCommand.Execute(null);
+                file.IsVisible = false;
+                editor.ShowAllIndividuallyHiddenActorsCommand.Execute(null);
+                Assert.IsFalse(editor.RenderContext.IsActorVisible(first), "Show All must not override the file eye.");
+                file.IsVisible = true;
+                Assert.IsTrue(editor.RenderContext.IsActorVisible(first));
+                editor.ToggleSelectedActorVisibilityCommand.Execute(null);
+                file.IsVisible = false;
+                file.IsVisible = true;
+                Assert.IsFalse(editor.RenderContext.IsActorVisible(first), "The file eye must not erase persistent actor hides.");
+                Assert.IsTrue(new EditorActorVisibility(settings).IsHidden(first.IndividualVisibilityKey));
+                Assert.AreSame(group, editor.ActiveTransformGroup);
+                Assert.AreEqual(2, editor.SelectionCount);
+                Assert.IsFalse(editor.IsDirty);
+                return Task.CompletedTask;
+            }).WaitAsync(TimeSpan.FromSeconds(20));
+        }
+        finally { File.Delete(settings); }
+    }
+
+    [TestMethod]
+    public async Task ControllerGroupTransform_AndMultiStepHistoryKeepNumericGroupInSync()
+    {
+        using var package = MEPackageHandler.CreateMemoryEmptyPackage("ControllerGroup.pcc", MEGame.LE2);
+        await LevelEditorTestHost.RunAsync(editor =>
+        {
+            var (_, first, second, _) = Populate(editor, package);
+            ((IActorEditorContext)editor).Select([first, second]);
+            editor.GroupSelectedActorsCommand.Execute(null);
+            var firstBefore = first.SnapshotTransform();
+            var secondBefore = second.SnapshotTransform();
+            var widget = editor.RenderContext.TransformWidget;
+            widget.TranslateSnapEnabled = false;
+            widget.BeginGamepadDrag();
+            widget.DragWithGamepad(new Vector3(3, 0, 0), Vector2.Zero, 0, 0);
+            widget.DragWithGamepad(new Vector3(7, 0, 0), Vector2.Zero, 0, 0);
+            widget.EndDrag();
+            Assert.AreEqual(firstBefore.Location + new Vector3(10, 0, 0), first.Location);
+            Assert.AreEqual(secondBefore.Location + new Vector3(10, 0, 0), second.Location);
+            editor.NumericTransformActor.Location += Vector3.UnitY;
+            editor.UndoCommand.Execute(2);
+            Assert.AreEqual(firstBefore, first.SnapshotTransform());
+            Assert.AreEqual(secondBefore, second.SnapshotTransform());
+            Assert.IsFalse(editor.UndoHistory.CanUndo);
+            editor.RedoCommand.Execute(2);
+            Assert.AreEqual(firstBefore.Location + new Vector3(10, 1, 0), first.Location);
+            Assert.AreEqual(secondBefore.Location + new Vector3(10, 1, 0), second.Location);
+            return Task.CompletedTask;
+        }).WaitAsync(TimeSpan.FromSeconds(20));
+    }
+
     private static void Pick(EditorWindow editor, ActorProxy actor, SelectionAction action)
         => LevelEditorTestHost.Invoke(editor, "ViewportActorPicked", actor, action);
 
