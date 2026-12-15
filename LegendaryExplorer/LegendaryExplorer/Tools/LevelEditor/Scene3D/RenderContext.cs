@@ -49,7 +49,11 @@ public abstract class RenderContext
         EnableAlphaChannel = 1 << 5,
 
         //level editor flags
-        VolumetricTint = 1 << 24,
+        VolumetricTint = 1 << 23,
+        /// <summary>
+        /// The mesh is colored by its vertices' color (a volume's): its wireframe is drawn in it, its faces shaded and blended by its alpha
+        /// </summary>
+        VertexColored = 1 << 24,
         /// <summary>
         /// Primitives are drawn over the scene (the transform widget and gizmos). Their hit test pixels are marked, so the selection outline isn't drawn around them
         /// </summary>

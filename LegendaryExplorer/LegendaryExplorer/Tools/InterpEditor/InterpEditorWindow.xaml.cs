@@ -200,12 +200,18 @@ namespace LegendaryExplorer.Tools.InterpEditor
 
         #endregion Properties and Bindings
 
-        public void LoadFile(string fileName, bool forceLoadFromDisk = false)
+        public void LoadFile(string fileName, bool forceLoadFromDisk = false) => Load(fileName, null, forceLoadFromDisk);
+
+        /// <summary>Opens a package which another tool has open.</summary>
+        public void LoadPackage(IMEPackage package) => Load(package.FilePath, package);
+
+        private void Load(string fileName, IMEPackage package, bool forceLoadFromDisk = false)
         {
             Properties_InterpreterWPF?.UnloadExport();
             InterpDataExports.ClearEx();
             Animations.ClearEx();
-            LoadMEPackage(fileName, forceLoadFromDisk);
+            if (package is null) LoadMEPackage(fileName, forceLoadFromDisk);
+            else LoadMEPackage(fileName, package);
             RecentsController.AddRecent(fileName, false, Pcc?.Game);
             RecentsController.SaveRecentList(true);
             InterpDataExports.AddRange(Pcc.Exports.Where(exp => exp.ClassName == "InterpData"));

@@ -79,6 +79,7 @@ namespace LegendaryExplorer.Tools.AssetDatabase
             new MaterialScanner(),
             new AnimationScanner(),
             new MeshScanner(),
+            new FaceFXAssetScanner(),
             new VFXScanner(),
             new TextureScanner(),
             new GUIScanner(),

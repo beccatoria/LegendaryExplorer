@@ -7,7 +7,7 @@ namespace LegendaryExplorer.Tools.AssetDatabase;
 
 /// <summary>
 /// Upstream Beta v11 wire layout. Do not add fork fields here: BinaryPack is positional.
-/// The v12 entry retains the complete fork data; this projection is for upstream's reader.
+/// Retained for old archives. Current archives use the upstream v13 projection instead.
 /// </summary>
 public sealed class AssetDBUpstreamV11
 {
@@ -18,7 +18,7 @@ public sealed class AssetDBUpstreamV11
     public List<FileNameDirKeyPair> FileList { get; set; } = [];
     public List<string> ContentDir { get; set; } = [];
     public List<ClassRecord> ClassRecords { get; set; } = [];
-    public List<MaterialRecord> Materials { get; set; } = [];
+    public List<LegacyMaterialRecordV11> Materials { get; set; } = [];
     public List<MaterialBoolSpec> MaterialBoolSpecs { get; set; } = [];
     public List<AnimationRecord> Animations { get; set; } = [];
     public List<MeshRecord> Meshes { get; set; } = [];
@@ -38,7 +38,7 @@ public sealed class AssetDBUpstreamV11
         FileList = database.FileList.ToList(),
         ContentDir = database.ContentDir.ToList(),
         ClassRecords = database.ClassRecords.ToList(),
-        Materials = database.Materials.ToList(),
+        Materials = database.Materials.Select(LegacyMaterialRecordV11.FromCurrent).ToList(),
         MaterialBoolSpecs = database.MaterialBoolSpecs.ToList(),
         Animations = database.Animations.ToList(),
         // Fork volume records are editing aids, not mesh assets upstream can use.
@@ -62,7 +62,7 @@ public sealed class AssetDBUpstreamV11
         FileList = FileList,
         ContentDir = ContentDir,
         ClassRecords = ClassRecords,
-        Materials = Materials,
+        Materials = Materials.Select(material => material.ToCurrent()).ToList(),
         MaterialBoolSpecs = MaterialBoolSpecs,
         Animations = Animations,
         Meshes = Meshes,

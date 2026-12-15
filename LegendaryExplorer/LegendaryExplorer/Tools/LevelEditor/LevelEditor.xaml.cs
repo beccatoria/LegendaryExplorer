@@ -76,7 +76,7 @@ public partial class LevelEditor : TrackingNotifyPropertyChangedWindowBase, IAct
         set => SetProperty(ref _showCollision, value);
     }
 
-    private bool _showHidden = false;
+    private bool _showHidden = true;
     public bool ShowHidden
     {
         get => _showHidden;
@@ -179,6 +179,7 @@ public partial class LevelEditor : TrackingNotifyPropertyChangedWindowBase, IAct
         RenderContext.TransformWidget.OnDuplicateDragFailed = error => Dispatcher.InvokeAsync(() => MessageBox.Show(this, error.Message, "Duplicate"));
         RenderContext.LightGizmo.OnDragComplete = OnLightGizmoDragComplete;
         RenderContext.SplineGizmo.OnDragComplete = OnSplineGizmoDragComplete;
+        InitVolumeShapeEditing();
         InitTerrainSculpting();
         ActorsView =CollectionViewSource.GetDefaultView(Actors);
         ActorsView.Filter = ActorFilter;
@@ -265,13 +266,26 @@ public partial class LevelEditor : TrackingNotifyPropertyChangedWindowBase, IAct
         };
     }
 
-    private string FileQueuedForLoad;
+    private IMEPackage PackageQueuedForLoad;
+    private IReadOnlyList<string> FilesQueuedForLoad;
     private int ExportQueuedForFocusing;
 
-    public LevelEditor(ExportEntry exportToLoad) : this()
+    public LevelEditor(ExportEntry exportToLoad) : this(exportToLoad.FileRef)
     {
-        FileQueuedForLoad = exportToLoad.FileRef.FilePath;
         ExportQueuedForFocusing = exportToLoad.UIndex;
+    }
+
+    /// <summary>Opens <paramref name="package"/>, which another tool has open</summary>
+    public LevelEditor(IMEPackage package) : this()
+    {
+        PackageQueuedForLoad = package;
+        package?.RegisterUse();
+    }
+
+    /// <summary>Opens the level files <paramref name="files"/> together</summary>
+    public LevelEditor(IReadOnlyList<string> files) : this()
+    {
+        FilesQueuedForLoad = files;
     }
 
     private void UpdateScene(object sender, float e)
@@ -286,6 +300,7 @@ public partial class LevelEditor : TrackingNotifyPropertyChangedWindowBase, IAct
 
     private void RenderScene(object sender, EventArgs e)
     {
+        CheckVolumeShapeEditing();
         ApplyActorLightingEdits();
         ApplyLightEdits();
         UpdateLightHighlights();
@@ -310,6 +325,7 @@ public partial class LevelEditor : TrackingNotifyPropertyChangedWindowBase, IAct
         RenderContext.OutlineSelectedVolumetrics = OutlineSelectedVolumetrics;
         RenderContext.ShowStageNodes = ShowStageNodes;
         RenderContext.ShowStageCameras = ShowStageCameras;
+        RenderContext.SolidVolumes = SolidVolumes;
         outlinedHitIds.Clear();
         if (ShowSelectionOutline)
         {
@@ -897,6 +913,14 @@ public partial class LevelEditor : TrackingNotifyPropertyChangedWindowBase, IAct
                 e.Handled = true;
                 return;
             }
+            //reshaping: lets go of the points, then stops
+            if (IsEditingVolumeShape && Keyboard.FocusedElement is not (TextBoxBase or PasswordBox or ComboBox { IsEditable: true }))
+            {
+                if (HasVolumePointSelection) VolumeGizmo.ClearSelection();
+                else IsEditingVolumeShape = false;
+                e.Handled = true;
+                return;
+            }
             if (Keyboard.FocusedElement is not (TextBoxBase or PasswordBox or ComboBox { IsEditable: true }) && HasSelection)
             {
                 ClearSelection();
@@ -905,6 +929,13 @@ public partial class LevelEditor : TrackingNotifyPropertyChangedWindowBase, IAct
             }
         }
         if (Keyboard.FocusedElement is TextBoxBase or PasswordBox or ComboBox { IsEditable: true }) return;
+        //while reshaping, Delete deletes points, never the volume
+        if (e.Key is Key.Delete && IsEditingVolumeShape)
+        {
+            if (HasVolumePointSelection) DeleteVolumePoints();
+            e.Handled = true;
+            return;
+        }
 
         ICommand command = e.Key switch
         {
@@ -1271,6 +1302,11 @@ public partial class LevelEditor : TrackingNotifyPropertyChangedWindowBase, IAct
 
     private void OnActorPropertyChanged(object sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(ActorProxy.Shape))
+        {
+            NotifyVolumeShape();
+            return;
+        }
         if (e.PropertyName is not (nameof(ActorProxy.Location) or nameof(ActorProxy.Rotation) or nameof(ActorProxy.DrawScale) or nameof(ActorProxy.DrawScale3D))) return;
         // Which lights reach the selection depends on its bounds. Refreshed once a drag ends
         LightDiagnosticsStale = true;
@@ -1371,6 +1407,8 @@ public partial class LevelEditor : TrackingNotifyPropertyChangedWindowBase, IAct
 
         _ = _sceneOperations.StopAsync(); // The busy check above guarantees its workers have finished.
         CloseAllFiles();
+        PackageQueuedForLoad?.Dispose();
+        PackageQueuedForLoad = null;
         ReleaseAll();
         terrainWindow?.CloseForGood();
         //a search of the game's files for missing assets
@@ -1409,15 +1447,35 @@ public partial class LevelEditor : TrackingNotifyPropertyChangedWindowBase, IAct
         RenderContext.SelectBioStageMarker += ViewportBioStageMarkerSelect;
         RenderContext.ActorMenuRequested += ViewportActorMenu;
 
-        if (!string.IsNullOrEmpty(FileQueuedForLoad))
+        if (PackageQueuedForLoad is not null || FilesQueuedForLoad is not null)
         {
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
             {
-                LoadFileAsync(FileQueuedForLoad);
-                FileQueuedForLoad = null;
+                if (PackageQueuedForLoad is { } package)
+                {
+                    PackageQueuedForLoad = null;
+                    _ = LoadQueuedPackageAsync(package);
+                }
+                else if (FilesQueuedForLoad is { } files)
+                {
+                    FilesQueuedForLoad = null;
+                    _ = LoadFilesAsync(files);
+                }
 
                 Activate();
             }));
+        }
+    }
+
+    private async Task LoadQueuedPackageAsync(IMEPackage package)
+    {
+        try
+        {
+            await LoadPackageAsync(package);
+        }
+        finally
+        {
+            package.Dispose();
         }
     }
 
@@ -1462,6 +1520,25 @@ public partial class LevelEditor : TrackingNotifyPropertyChangedWindowBase, IAct
             Settings.LevelEditor_ShowSelectionOutline = value;
             OnPropertyChanged();
         }
+    }
+
+    /// <summary>Draw volumes' faces see-through in their color, kept between sessions</summary>
+    public bool SolidVolumes
+    {
+        get => Settings.LevelEditor_SolidVolumes;
+        set
+        {
+            if (Settings.LevelEditor_SolidVolumes == value) return;
+            Settings.LevelEditor_SolidVolumes = value;
+            OnPropertyChanged();
+        }
+    }
+
+    private void VolumeColors_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new VolumeColorsWindow(OpenFiles.SelectMany(f => f.Actors).Where(a => a.IsVolume)) { Owner = this };
+        dialog.ShowDialog();
+        SceneViewer.Focus();
     }
 
     /// <summary>Units per second the camera flies at, kept between sessions</summary>

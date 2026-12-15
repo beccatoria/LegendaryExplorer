@@ -109,33 +109,45 @@ public class MaterialGraphMergeTests
     [TestMethod]
     public async Task TemporaryMaterialEditingLock_DoesNotBecomeAPermanentRecentFileLock()
     {
-        using var first = MEPackageHandler.CreateMemoryEmptyPackage("WritableRecent.pcc", MEGame.LE3);
-        using var second = MEPackageHandler.CreateMemoryEmptyPackage("LockedRecent.pcc", MEGame.LE3);
-        await LevelEditorTestHost.RunAsync(editor =>
+        string firstPath = Path.GetTempFileName();
+        string secondPath = Path.GetTempFileName();
+        try
         {
-            OpenLevelFile Add(IMEPackage package)
+            using var first = MEPackageHandler.CreateMemoryEmptyPackage(firstPath, MEGame.LE3);
+            using var second = MEPackageHandler.CreateMemoryEmptyPackage(secondPath, MEGame.LE3);
+            await LevelEditorTestHost.RunAsync(editor =>
             {
-                var level = LevelLightPreviewTests.Fixture.CreateExport(package, null, "Level", "Level", []);
-                var file = new OpenLevelFile(editor, package, level);
-                editor.OpenFiles.Add(file);
-                return file;
-            }
-            var writable = Add(first);
-            var marked = Add(second);
-            marked.IsReadOnly = true;
-            var session = typeof(EditorWindow).GetField("activeMaterialSession", BindingFlags.Instance | BindingFlags.NonPublic);
-            session.SetValue(editor, Activator.CreateInstance(typeof(EditorWindow).GetNestedType("MaterialSession", BindingFlags.NonPublic), nonPublic: true));
-            try
-            {
-                Assert.IsTrue(writable.IsReadOnly);
-                Assert.IsTrue(marked.IsReadOnly);
-                LevelEditorTestHost.Invoke(editor, "RecordCurrentFilesAsRecent");
-                CollectionAssert.AreEqual(new[] { marked.FilePath }, editor.RecentSets[0].ReadOnlyFilePaths);
-                LevelEditorTestHost.Invoke(editor, "PersistCurrentRecentViewState");
-                CollectionAssert.AreEqual(new[] { marked.FilePath }, editor.RecentSets[0].ReadOnlyFilePaths);
-            }
-            finally { session.SetValue(editor, null); }
-            return Task.CompletedTask;
-        });
+                OpenLevelFile Add(IMEPackage package)
+                {
+                    var level = LevelLightPreviewTests.Fixture.CreateExport(package, null, "Level", "Level", []);
+                    level.WriteBinary(LegendaryExplorerCore.Unreal.BinaryConverters.Level.Create(package.Game));
+                    package.Save();
+                    var file = new OpenLevelFile(editor, package, level);
+                    editor.OpenFiles.Add(file);
+                    return file;
+                }
+                var writable = Add(first);
+                var marked = Add(second);
+                marked.IsReadOnly = true;
+                var session = typeof(EditorWindow).GetField("activeMaterialSession", BindingFlags.Instance | BindingFlags.NonPublic);
+                session.SetValue(editor, Activator.CreateInstance(typeof(EditorWindow).GetNestedType("MaterialSession", BindingFlags.NonPublic), nonPublic: true));
+                try
+                {
+                    Assert.IsTrue(writable.IsReadOnly);
+                    Assert.IsTrue(marked.IsReadOnly);
+                    LevelEditorTestHost.Invoke(editor, "RecordCurrentFilesAsRecent");
+                    CollectionAssert.AreEqual(new[] { marked.FilePath }, editor.RecentSets[0].ReadOnlyFilePaths);
+                    LevelEditorTestHost.Invoke(editor, "PersistCurrentRecentViewState");
+                    CollectionAssert.AreEqual(new[] { marked.FilePath }, editor.RecentSets[0].ReadOnlyFilePaths);
+                }
+                finally { session.SetValue(editor, null); }
+                return Task.CompletedTask;
+            });
+        }
+        finally
+        {
+            File.Delete(firstPath);
+            File.Delete(secondPath);
+        }
     }
 }

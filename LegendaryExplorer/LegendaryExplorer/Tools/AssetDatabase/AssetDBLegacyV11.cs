@@ -19,7 +19,7 @@ public sealed class AssetDBLegacyV11
 
         public List<ClassRecord> ClassRecords { get; set; } = new();
 
-        public List<MaterialRecord> Materials { get; set; } = new();
+        public List<LegacyMaterialRecordV11> Materials { get; set; } = new();
 
         public List<MaterialBoolSpec> MaterialBoolSpecs { get; set; } = new();
 
@@ -50,7 +50,7 @@ public sealed class AssetDBLegacyV11
         FileList = FileList,
         ContentDir = ContentDir,
         ClassRecords = ClassRecords,
-        Materials = Materials,
+        Materials = Materials.Select(material => material.ToCurrent()).ToList(),
         MaterialBoolSpecs = MaterialBoolSpecs,
         Animations = Animations,
         Meshes = Meshes,

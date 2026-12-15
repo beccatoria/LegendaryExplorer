@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using System.Numerics;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -56,47 +57,61 @@ public class LevelEditorRecentsTests
     [TestMethod]
     public async Task RecentSets_KeepTwentyAndSaveFullViewAlongsidePerspectiveCamera()
     {
-        await LevelEditorTestHost.RunAsync(editor =>
+        string directory = Path.Combine(Path.GetTempPath(), $"LEX-RecentViews-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        try
         {
-            for (int index = 0; index < 21; index++)
+            await LevelEditorTestHost.RunAsync(editor =>
             {
-                using var package = MEPackageHandler.CreateMemoryEmptyPackage($"Recent{index}.pcc", MEGame.LE2);
-                var level = LevelLightPreviewTests.Fixture.CreateExport(package, null, "PersistentLevel", "Level", []);
-                using var file = new OpenLevelFile(editor, package, level);
-                editor.OpenFiles.Add(file);
-                LevelEditorTestHost.Invoke(editor, "RecordCurrentFilesAsRecent");
-                editor.OpenFiles.Remove(file);
-            }
-            Assert.HasCount(20, editor.RecentSets);
-            Assert.AreEqual("Recent20.pcc", Path.GetFileName(editor.RecentSets[0].FilePaths[0]));
-            Assert.AreEqual("Recent1.pcc", Path.GetFileName(editor.RecentSets[^1].FilePaths[0]));
+                for (int index = 0; index < 21; index++)
+                {
+                    using var package = MEPackageHandler.CreateMemoryEmptyPackage(Path.Combine(directory, $"Recent{index}.pcc"), MEGame.LE2);
+                    var level = LevelLightPreviewTests.Fixture.CreateExport(package, null, "PersistentLevel", "Level", []);
+                    level.WriteBinary(Level.Create(package.Game));
+                    package.Save();
+                    using var file = new OpenLevelFile(editor, package, level);
+                    editor.OpenFiles.Add(file);
+                    LevelEditorTestHost.Invoke(editor, "RecordCurrentFilesAsRecent");
+                    editor.OpenFiles.Remove(file);
+                }
+                Assert.HasCount(20, editor.RecentSets);
+                Assert.AreEqual("Recent20.pcc", Path.GetFileName(editor.RecentSets[0].FilePaths[0]));
+                Assert.AreEqual("Recent1.pcc", Path.GetFileName(editor.RecentSets[^1].FilePaths[0]));
 
-            using var currentPackage = MEPackageHandler.CreateMemoryEmptyPackage("CurrentView.pcc", MEGame.LE2);
-            var currentLevel = LevelLightPreviewTests.Fixture.CreateExport(currentPackage, null, "PersistentLevel", "Level", []);
-            using var current = new OpenLevelFile(editor, currentPackage, currentLevel);
-            editor.OpenFiles.Add(current);
-            editor.RenderContext.Camera.Position = new Vector3(11, 22, 33);
-            editor.RenderContext.Camera.Pitch = 0.3f;
-            editor.RenderContext.Camera.Yaw = 0.6f;
-            editor.IsOrthographicView = true;
-            editor.RenderContext.Camera.Position = new Vector3(44, 55, 66000);
-            editor.RenderContext.Camera.OrthoWidth = 2400;
-            editor.RenderDistance = 18000;
-            editor.RenderContext.GetCategoryState("Cameras").IsVisible = false;
-            LevelEditorTestHost.Invoke(editor, "PersistCurrentRecentViewState");
-            var saved = editor.RecentSets[0];
-            Assert.AreEqual(11f, saved.Camera.X);
-            Assert.AreEqual(22f, saved.Camera.Y);
-            Assert.AreEqual(33f, saved.Camera.Z);
-            Assert.IsTrue(saved.ViewState.IsOrthographicView);
-            Assert.AreEqual(66000f, saved.ViewState.CameraZ);
-            Assert.AreEqual(2400f, saved.ViewState.CameraOrthoWidth);
-            Assert.AreEqual(18000, saved.ViewState.RenderDistance);
-            Assert.IsFalse(saved.ViewState.CategoryVisibility["Cameras"]);
-            Assert.AreEqual(new Vector3(11, 22, 33), saved.ViewState.PerspectiveCamera.Value.Position);
-            editor.OpenFiles.Remove(current);
-            return Task.CompletedTask;
-        });
+                using var currentPackage = MEPackageHandler.CreateMemoryEmptyPackage(Path.Combine(directory, "CurrentView.pcc"), MEGame.LE2);
+                var currentLevel = LevelLightPreviewTests.Fixture.CreateExport(currentPackage, null, "PersistentLevel", "Level", []);
+                currentLevel.WriteBinary(Level.Create(currentPackage.Game));
+                currentPackage.Save();
+                using var current = new OpenLevelFile(editor, currentPackage, currentLevel);
+                editor.OpenFiles.Add(current);
+                editor.RenderContext.Camera.Position = new Vector3(11, 22, 33);
+                editor.RenderContext.Camera.Pitch = 0.3f;
+                editor.RenderContext.Camera.Yaw = 0.6f;
+                editor.IsOrthographicView = true;
+                editor.RenderContext.Camera.Position = new Vector3(44, 55, 66000);
+                editor.RenderContext.Camera.OrthoWidth = 2400;
+                editor.RenderDistance = 18000;
+                editor.RenderContext.GetCategoryState("Cameras").IsVisible = false;
+                LevelEditorTestHost.Invoke(editor, "PersistCurrentRecentViewState");
+                var saved = editor.RecentSets[0];
+                Assert.AreEqual(11f, saved.Camera.X);
+                Assert.AreEqual(22f, saved.Camera.Y);
+                Assert.AreEqual(33f, saved.Camera.Z);
+                Assert.IsTrue(saved.ViewState.IsOrthographicView);
+                Assert.AreEqual(66000f, saved.ViewState.CameraZ);
+                Assert.AreEqual(2400f, saved.ViewState.CameraOrthoWidth);
+                Assert.AreEqual(18000, saved.ViewState.RenderDistance);
+                Assert.IsFalse(saved.ViewState.CategoryVisibility["Cameras"]);
+                Assert.AreEqual(new Vector3(11, 22, 33), saved.ViewState.PerspectiveCamera.Value.Position);
+                editor.OpenFiles.Remove(current);
+                return Task.CompletedTask;
+            });
+        }
+        finally
+        {
+            foreach (string file in Directory.GetFiles(directory)) File.Delete(file);
+            Directory.Delete(directory);
+        }
     }
 
     [TestMethod]
@@ -136,5 +151,25 @@ public class LevelEditorRecentsTests
         var set = new RecentFileSet { Game = MEGame.LE2, FilePaths = [path] };
         Assert.AreEqual(directory, set.LocationText);
         Assert.AreEqual(path, set.TooltipText);
+    }
+
+    [TestMethod]
+    public async Task SharedMemoryPackage_LoadsWithoutDiskAndClosesWithoutCreatingUnusableRecents()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"LEX-UnsavedLevel-{Guid.NewGuid():N}.pcc");
+        using var package = MEPackageHandler.CreateMemoryEmptyPackage(path, MEGame.LE2);
+        var level = LevelLightPreviewTests.Fixture.CreateExport(package, null, "PersistentLevel", "Level", []);
+        level.WriteBinary(Level.Create(package.Game));
+        await LevelEditorTestHost.RunAsync(async editor =>
+        {
+            await editor.LoadPackageAsync(package);
+            Assert.AreSame(package, editor.OpenFiles.Single().Package);
+            Assert.IsFalse(File.Exists(path));
+            editor.RenderContext.Camera.Position = new Vector3(123, 456, 789);
+            LevelEditorTestHost.Invoke(editor, "PersistCurrentRecentViewState");
+            Assert.IsEmpty(editor.RecentSets);
+            LevelEditorTestHost.Invoke(editor, "CloseAllFiles");
+            Assert.IsEmpty(editor.OpenFiles);
+        }).WaitAsync(TimeSpan.FromSeconds(20));
     }
 }

@@ -190,7 +190,7 @@ public partial class LevelEditor
 
     private void RecordCurrentFilesAsRecent()
     {
-        if (OpenFiles.Count == 0) return;
+        if (OpenFiles.Count == 0 || OpenFiles.Any(f => string.IsNullOrEmpty(f.FilePath) || !File.Exists(f.FilePath))) return;
         var currentPaths = OpenFiles.Select(f => f.FilePath).ToList();
 
         //(the set keeps its camera until it's closed again)
@@ -270,6 +270,9 @@ public partial class LevelEditor
             RecordCurrentFilesAsRecent();
             existing = FindRecentSet(currentPaths[0]);
         }
+
+        // Packages opened from memory or an archive have no file to reopen from Recent.
+        if (existing is null) return;
 
         existing.Game = Game;
         existing.FilePaths = currentPaths;

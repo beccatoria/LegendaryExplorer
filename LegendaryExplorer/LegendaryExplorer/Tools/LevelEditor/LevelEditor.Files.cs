@@ -31,7 +31,17 @@ namespace LegendaryExplorer.Tools.LevelEditor;
 
 public partial class LevelEditor
 {
-    public async Task LoadFileAsync(string s)
+    public Task LoadFileAsync(string s) => ReplaceFilesAsync(Path.GetFileName(s), token => AddLevelFile(s, token));
+
+    /// <summary>Closes the open files, then opens <paramref name="files"/>. One that fails to load is reported, and the rest still load</summary>
+    public Task LoadFilesAsync(IReadOnlyList<string> files) =>
+        ReplaceFilesAsync(string.Join(", ", files.Select(Path.GetFileName)), token => AddLevelFiles(files, token));
+
+    /// <summary>Closes the open files, then opens <paramref name="package"/>, which another tool has open</summary>
+    public Task LoadPackageAsync(IMEPackage package) => ReplaceFilesAsync(Path.GetFileName(package.FilePath), token => AddLevelPackage(package, token));
+
+    /// <param name="description">What <paramref name="open"/> opens, for its error</param>
+    private async Task ReplaceFilesAsync(string description, Func<CancellationToken, Task> open)
     {
         // A second programmatic replacement may cancel an in-flight load. Saves and
         // preview refreshes still finish before files can be replaced.
@@ -41,10 +51,10 @@ public partial class LevelEditor
         }
         else if (!ConfirmCloseFiles("Open the new files anyway?")) return;
 
-        await RunSceneOperationAsync(true, $"Loading {Path.GetFileName(s)}", async token =>
+        await RunSceneOperationAsync(true, $"Loading {description}", async token =>
         {
             CloseAllFiles();
-            await AddLevelFile(s, token).ConfigureAwait(true);
+            await open(token).ConfigureAwait(true);
         });
     }
 
