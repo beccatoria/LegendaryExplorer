@@ -366,10 +366,13 @@ public partial class LevelEditor
             OnPropertyChanged(nameof(IsTerrainSelected));
             OnPropertyChanged(nameof(SelectedTerrainActor));
             SelectedDecal?.RefreshFilterCandidates();
+            SelectedAttachment.Actor = selectedActor;
             RenderContext.SplineGizmo.Attach = selectedActor as SplineActorProxy;
             OnPropertyChanged(nameof(SelectedSpline));
             OnPropertyChanged(nameof(IsSplineSelected));
             OnVolumeSelectionChanged();
+            //(a preview refresh deselects an actor whose view it replaces, then selects the new one)
+            if (!PreviewRefreshInProgress) UpdateActorPicking();
             RefreshMeshChoices();
             RefreshLightingDiagnostics();
         }
@@ -423,6 +426,7 @@ public partial class LevelEditor
     internal void OnSelectionReadOnlyChanged()
     {
         OnPropertyChanged(nameof(SelectionReadOnlyNote));
+        SelectedAttachment.Refresh();
         RefreshCommandStates();
     }
 

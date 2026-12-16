@@ -22,13 +22,55 @@ public class SkeletalMeshComponentProxy : MeshComponentProxy
     public bool ForceWireframeRender { get; set; }
     public ExportEntry SkeletalMeshExport { get; private set; }
     public SkeletalMesh SkeletalMeshBinary { get; private set; }
-    public MeshBone[] RefSkeleton { get; private set; }
+    public MeshBone[] RefSkeleton => skeleton;
 
     /// <summary>
     /// When set, the component is transformed relative to this component instead of its actor (ParentAnimComponent with bTransformFromAnimParent).
     /// Must come before this component in its actor's <see cref="ActorProxy.Components"/>, so that it's updated first
     /// </summary>
     private PrimitiveComponentProxy TransformParent;
+
+    //its mesh's bones, in their reference pose, and where they are in the component (the mesh's Origin and RotOrigin)
+    private MeshBone[] skeleton = [];
+    private Matrix4x4 skeletonToComponent = Matrix4x4.Identity;
+
+    /// <summary>The names of its mesh's bones</summary>
+    public IReadOnlyList<NameReference> Bones => Array.ConvertAll(skeleton, bone => bone.Name);
+
+    /// <summary>Whether it's posed by another component's animation (its ParentAnimComponent)</summary>
+    internal bool FollowsAnotherPose => Properties.GetProp<ObjectProperty>("ParentAnimComponent") is { Value: not 0 };
+
+    /// <summary>Where a bone of its mesh is in its actor, in the mesh's reference pose; null if it has no such bone, or its actor is scaled to nothing</summary>
+    internal Matrix4x4? BoneToActor(NameReference name)
+    {
+        int index = BoneIndex(name);
+        if (index < 0 || !Matrix4x4.Invert(Actor.LocalToWorld, out var worldToActor)) return null;
+        return ReferencePose(index) * skeletonToComponent * LocalToWorld * worldToActor;
+    }
+
+    /// <summary>Where a bone of its mesh is in the world, in the pose it's drawn in; null if it has no such bone</summary>
+    internal Vector3? BoneLocation(NameReference name)
+    {
+        int index = BoneIndex(name);
+        if (index < 0) return null;
+        var bone = animPlayer is { HasAnimation: true } ? animPlayer.BoneComponentSpaceTransforms[index] : ReferencePose(index);
+        return (bone * skeletonToComponent * LocalToWorld).Translation;
+    }
+
+    private int BoneIndex(NameReference name) => Array.FindIndex(skeleton, bone => bone.Name == name);
+
+    private Matrix4x4 ReferencePose(int index)
+    {
+        var transform = Matrix4x4.Identity;
+        while (true)
+        {
+            var bone = skeleton[index];
+            transform = transform * Matrix4x4.CreateFromQuaternion(bone.Orientation) * Matrix4x4.CreateTranslation(bone.Position);
+            //(a bone comes after its parent, and the root is its own)
+            if (bone.ParentIndex < 0 || bone.ParentIndex >= index) return transform;
+            index = bone.ParentIndex;
+        }
+    }
 
     protected override Matrix4x4 ParentToWorld => TransformParent?.LocalToWorld ?? base.ParentToWorld;
 
@@ -67,13 +109,15 @@ public class SkeletalMeshComponentProxy : MeshComponentProxy
         }
         //like the static mesh, it may come from an archetype in another package
         MeshSlotMaterials = null;
+        skeleton = [];
         var meshExport = ResolveMesh("SkeletalMesh", Dependencies);
         if (meshExport is not null)
         {
             SkeletalMeshExport = meshExport;
             SkeletalMesh skm = meshExport.GetBinaryData<SkeletalMesh>();
             SkeletalMeshBinary = skm;
-            RefSkeleton = skm.RefSkeleton;
+            skeleton = skm.RefSkeleton;
+            skeletonToComponent = Matrix4x4.CreateTranslation(skm.Origin) * ActorUtils.ComposeLocalToWorld(Vector3.Zero, skm.RotOrigin, Vector3.One);
             // Its slots are the mesh's Materials, which its sections' MaterialIndex (through a lower LOD's LODMaterialMap) index
             MeshSlotMaterials = [.. skm.Materials.Select(meshExport.FileRef.GetEntry)];
             bool usesLightEnvironment = false;
@@ -151,7 +195,6 @@ public class SkeletalMeshComponentProxy : MeshComponentProxy
         MeshIFP = null;
         SkeletalMeshExport = null;
         SkeletalMeshBinary = null;
-        RefSkeleton = null;
         IsVolumetric = false;
         ReadProperties();
         ReadMaterialOverrides();

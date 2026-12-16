@@ -414,6 +414,16 @@
                                     </StackPanel>
                                 </Border>
                             </Grid>
+                            <Border HorizontalAlignment="Center" VerticalAlignment="Bottom" Background="#D5161B22" CornerRadius="4" Padding="12,8" Margin="10,12"
+                                    Visibility="{Binding IsPickingActors, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Done" Click="EndActorPicking_Click" VerticalAlignment="Center" Margin="14,0,0,0" ToolTip="Stop picking actors (Esc)"/>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding PickPrompt}" Foreground="White" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding PickStatus}" Foreground="#97D3FF" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
                             <local:WelcomePanel x:Name="WelcomePanel" Visibility="{Binding HasAnyFileOpen, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Not}"/>
                         </Grid>
                     </DockPanel>
@@ -509,6 +519,7 @@
                         </StackPanel>
                     </Expander>
                                 <local:MeshPanel/>
+                                <local:AttachmentPanel/>
                                 <local:DecalPanel/>
                                 <local:SplinePanel/>
                                 <local:VolumePanel/>

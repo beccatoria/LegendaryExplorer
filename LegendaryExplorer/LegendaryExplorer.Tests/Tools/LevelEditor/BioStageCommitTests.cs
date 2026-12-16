@@ -209,6 +209,45 @@ public class BioStageCommitTests
     private static ExportEntry Create(IMEPackage package, IEntry parent, string name, string className, PropertyCollection properties)
         => LevelLightPreviewTests.Fixture.CreateExport(package, parent, name, className, properties);
 
+    [TestMethod]
+    public void AttachmentBoneLookup_UsesBioStageMarkerEditsAndMeshOrigin()
+    {
+        using var package = MEPackageHandler.CreateMemoryEmptyPackage("StageAttachmentBones.pcc", MEGame.LE2);
+        var context = new Context();
+        using var cache = context.RenderContext.PackageCache;
+        var levelExport = Create(package, null, "PersistentLevel", "Level", []);
+        levelExport.WriteBinary(Level.Create(package.Game));
+        using var file = new OpenLevelFile(null, package, levelExport);
+        var stageExport = Create(package, levelExport, "Stage", "BioStage", []);
+        var meshExport = Create(package, null, "StageMesh", "SkeletalMesh", []);
+        var skeleton = SkeletalMesh.Create();
+        skeleton.Origin = new Vector3(5, 0, 0);
+        skeleton.RotOrigin = new Rotator(0, 16384, 0);
+        skeleton.RefSkeleton = [new MeshBone { Name = "cam1", Position = new Vector3(1, 2, 3), Orientation = Quaternion.Identity, ParentIndex = -1 }];
+        meshExport.WriteBinary(skeleton);
+        var component = Create(package, stageExport, "StageComponent", "SkeletalMeshComponent", [new ObjectProperty(meshExport, "SkeletalMesh")]);
+        stageExport.WriteProperty(new ObjectProperty(component, "Mesh"));
+        var stage = new BioStageActorProxy(context, stageExport) { OwningFile = file };
+        file.Actors.Add(stage);
+        context.RenderContext.LoadActors([stage]);
+        Assert.AreEqual("cam1", stage.MeshComponent.Bones.Single().Name);
+        var marker = stage.StageMarkers.Single();
+        Assert.IsTrue(marker.IsCamera);
+        marker.XPos = 42;
+        var meshSpace = Matrix4x4.CreateTranslation(skeleton.Origin)
+            * ActorUtils.ComposeLocalToWorld(Vector3.Zero, skeleton.RotOrigin, Vector3.One);
+        var expected = Vector3.Transform(new Vector3(42, 2, 3), meshSpace);
+        Assert.IsLessThan(.001f, Vector3.Distance(expected, stage.MeshComponent.BoneToActor("cam1").Value.Translation));
+        Assert.IsLessThan(.001f, Vector3.Distance(expected, stage.MeshComponent.BoneLocation("cam1").Value));
+        var level = levelExport.GetBinaryData<Level>();
+        level.Actors.Add(stageExport.UIndex);
+        levelExport.WriteBinary(level);
+        ActorCommit.Commit([file]);
+        Assert.AreEqual(42f, meshExport.GetBinaryData<SkeletalMesh>().RefSkeleton.Single().Position.X);
+        Assert.IsFalse(stage.IsDirty);
+        context.RenderContext.UnloadLevel();
+    }
+
     private sealed class Context : IActorEditorContext
     {
         public LevelEditorRenderContext RenderContext { get; } = new();
