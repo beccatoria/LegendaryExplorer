@@ -82,6 +82,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Embedded\**\*.*" />
+    <EmbeddedResource Include="..\..\Documentation\WwiseDialogue\SpeakerRoutes.csv" LogicalName="Wwise.SpeakerRoutes.csv" />
   </ItemGroup>
 
   <ItemGroup>
@@ -165,6 +166,10 @@
       <Generator>TextTemplatingFileGenerator</Generator>
       <LastGenOutput>InlineArrays.cs</LastGenOutput>
     </None>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\submodules\Wwiser.NET\ME3Tweaks.Wwiser\ME3Tweaks.Wwiser.csproj" />
   </ItemGroup>
 
 </Project>

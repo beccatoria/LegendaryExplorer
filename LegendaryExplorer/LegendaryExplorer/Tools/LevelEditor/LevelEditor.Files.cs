@@ -138,6 +138,7 @@ public partial class LevelEditor
         {
             Level levelBin = levelExport.GetBinaryData<Level>();
             bool isFirstFile = OpenFiles.Count == 0;
+            if (isFirstFile) SetStartingVisibility();
 
             // Callers hold a RenderGuard, which keeps the editor busy until every file is loaded
             string fileProgress = FileLoadProgress(path, fileNumber, fileCount);

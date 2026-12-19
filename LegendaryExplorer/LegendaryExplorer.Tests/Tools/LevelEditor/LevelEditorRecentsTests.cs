@@ -36,8 +36,8 @@ public class LevelEditorRecentsTests
             Assert.AreEqual(-5536f * MathF.PI / 32768, editor.RenderContext.Camera.Pitch, 0.0001f);
             Assert.AreEqual(MathF.PI / 2, editor.RenderContext.Camera.Yaw, 0.0001f);
 
-            var pending = typeof(EditorWindow).GetField("pendingRecentCamera", BindingFlags.Instance | BindingFlags.NonPublic);
-            pending.SetValue(editor, new RecentCameraView { X = 9, Y = 8, Z = 7, Pitch = 0.2f, Yaw = 0.4f });
+            var pending = typeof(EditorWindow).GetField("pendingRecentSet", BindingFlags.Instance | BindingFlags.NonPublic);
+            pending.SetValue(editor, new RecentFileSet { Camera = new RecentCameraView { X = 9, Y = 8, Z = 7, Pitch = 0.2f, Yaw = 0.4f } });
             LevelEditorTestHost.Invoke(editor, "PlaceStartingCamera", levelExport);
             Assert.AreEqual(new Vector3(9, 8, 7), editor.RenderContext.Camera.Position);
             Assert.AreEqual(0.2f, editor.RenderContext.Camera.Pitch);
@@ -91,6 +91,7 @@ public class LevelEditorRecentsTests
                 editor.RenderContext.Camera.Position = new Vector3(44, 55, 66000);
                 editor.RenderContext.Camera.OrthoWidth = 2400;
                 editor.RenderDistance = 18000;
+                editor.ShowHidden = false;
                 editor.RenderContext.GetCategoryState("Cameras").IsVisible = false;
                 LevelEditorTestHost.Invoke(editor, "PersistCurrentRecentViewState");
                 var saved = editor.RecentSets[0];
@@ -102,6 +103,9 @@ public class LevelEditorRecentsTests
                 Assert.AreEqual(2400f, saved.ViewState.CameraOrthoWidth);
                 Assert.AreEqual(18000, saved.ViewState.RenderDistance);
                 Assert.IsFalse(saved.ViewState.CategoryVisibility["Cameras"]);
+                Assert.IsFalse(saved.Visibility.Categories["Cameras"]);
+                Assert.IsFalse(saved.Visibility.ShowHidden);
+                Assert.IsFalse(saved.ViewState.ShowHidden);
                 Assert.AreEqual(new Vector3(11, 22, 33), saved.ViewState.PerspectiveCamera.Value.Position);
                 editor.OpenFiles.Remove(current);
                 return Task.CompletedTask;

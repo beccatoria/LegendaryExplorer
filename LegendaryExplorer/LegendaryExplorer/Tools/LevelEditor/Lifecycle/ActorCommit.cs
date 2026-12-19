@@ -206,6 +206,7 @@ public static class ActorCommit
             if (actor.CloneSource is not null)
             {
                 actor.CommitClone();
+                actor.WriteHiddenInGame();
                 continue;
             }
             if (actor is CollectionActorComponentProxy cacp)
@@ -234,6 +235,8 @@ public static class ActorCommit
                         or TerrainProxy { IsHeightFieldDirty: true } or TerrainProxy { HasShadingChanges: true } or TerrainProxy { HasWeightChanges: true })
                     actor.CommitChanges();
             }
+            // After its values, which may be written whole
+            actor.WriteHiddenInGame();
             foreach (var mesh in actor.LightingMeshes) mesh.ExistingLighting?.Write();
             // A chosen mesh is written to its saved component (a draft's new component is made with it, and its materials: MeshActorProxy.CommitChanges)
             // So are chosen materials, after it (the mesh's commit rewrites its properties)

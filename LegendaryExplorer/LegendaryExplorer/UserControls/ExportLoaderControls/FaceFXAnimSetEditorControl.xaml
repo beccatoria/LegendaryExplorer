@@ -8,6 +8,7 @@
              xmlns:Converters="clr-namespace:LegendaryExplorer.SharedUI.Converters"
               xmlns:xctk="http://schemas.xceed.com/wpf/xaml/toolkit"
              xmlns:forms="clr-namespace:System.Windows.Forms;assembly=System.Windows.Forms"
+             xmlns:soundpanel="clr-namespace:LegendaryExplorer.UserControls.ExportLoaderControls.Soundpanel"
              mc:Ignorable="d" 
              Loaded="FaceFXAnimSetEditorControl_OnLoaded"
              Unloaded="FaceFXAnimSetEditorControl_OnUnloaded"
@@ -216,6 +217,6 @@
             </DockPanel>
             <TextBlock Text="{Binding SelectedLineEntry.TLKString}" Grid.Row="1" TextWrapping="Wrap"/>
         </Grid>
-        <exportLoaderControls:Soundpanel x:Name="audioPlayer" Grid.Row="2" Grid.Column="4" MiniPlayerMode="True" GenerateWaveformGraph="True" SeekbarUpdatePeriod="66"/>
+        <soundpanel:Soundpanel x:Name="audioPlayer" Grid.Row="2" Grid.Column="4" MiniPlayerMode="True" GenerateWaveformGraph="True" SeekbarUpdatePeriod="66"/>
     </Grid>
 </exportLoaderControls:ExportLoaderControl>

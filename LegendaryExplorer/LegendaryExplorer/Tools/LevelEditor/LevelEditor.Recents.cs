@@ -41,6 +41,7 @@ public class RecentFileSet
     public List<string> FilePaths { get; set; } = [];
     public List<string> ReadOnlyFilePaths { get; set; } = [];
     public RecentViewState ViewState { get; set; }
+    public RecentVisibility Visibility { get; set; }
 
     [JsonIgnore]
     public string DisplayName => FilePaths.Count switch
@@ -91,6 +92,13 @@ public class RecentCameraView
     public float Yaw { get; set; }
 }
 
+/// <summary>Category visibility and the preview's hidden-actor switch, also understood by upstream.</summary>
+public class RecentVisibility
+{
+    public Dictionary<string, bool> Categories { get; set; } = [];
+    public bool ShowHidden { get; set; } = true;
+}
+
 public class RecentViewState
 {
     public float CameraX { get; set; }
@@ -115,6 +123,7 @@ public class RecentViewState
     public bool ShowStageNodes { get; set; } = true;
     public bool ShowStageCameras { get; set; } = true;
     public bool ShowCollision { get; set; }
+    public bool ShowHidden { get; set; } = true;
     public int RenderDistance { get; set; }
     public Dictionary<string, bool> CategoryVisibility { get; set; }
 
@@ -152,7 +161,7 @@ public partial class LevelEditor
     public ObservableCollectionExtended<RecentFileSet> RecentSets { get; } = [];
 
     /// <summary>The camera of the recent set being opened, which its first file starts at instead of the level's own view</summary>
-    private RecentCameraView pendingRecentCamera;
+    private RecentFileSet pendingRecentSet;
 
     private static string RecentSetsFile => Path.Combine(
         Directory.CreateDirectory(Path.Combine(AppDirectories.AppDataFolder, "LevelEditor")).FullName,
@@ -203,7 +212,8 @@ public partial class LevelEditor
             Game = Game,
             FilePaths = currentPaths,
             ReadOnlyFilePaths = OpenFiles.Where(f => f.IsMarkedReadOnly).Select(f => f.FilePath).ToList(),
-            Camera = camera
+            Camera = camera,
+            Visibility = CaptureRecentVisibility()
         });
 
         while (RecentSets.Count > MaxRecentSets)
@@ -217,6 +227,24 @@ public partial class LevelEditor
 
     private static bool IsSameFile(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
+    private RecentVisibility CaptureRecentVisibility() => new()
+    {
+        Categories = RenderContext.CaptureCategoryVisibility(),
+        ShowHidden = ShowHidden
+    };
+
+    private void SetStartingVisibility()
+    {
+        var recent = pendingRecentSet?.Visibility;
+        var categories = recent?.Categories ?? pendingRecentSet?.ViewState?.CategoryVisibility;
+        foreach (string category in OutlinerCategories.All)
+        {
+            RenderContext.GetCategoryState(category).IsVisible =
+                categories?.TryGetValue(category, out bool visible) == true ? visible : OutlinerCategories.IsVisibleByDefault(category);
+        }
+        ShowHidden = recent?.ShowHidden ?? pendingRecentSet?.ViewState?.ShowHidden ?? true;
+    }
+
     private RecentCameraView CaptureRecentCamera()
     {
         (Vector3 position, float pitch, float yaw) = RenderContext.Camera.PerspectiveView;
@@ -228,6 +256,7 @@ public partial class LevelEditor
         var paths = set.FilePaths.Where(File.Exists).ToArray();
         var savedView = set.ViewState;
         var savedCamera = set.Camera;
+        var savedVisibility = set.Visibility;
         var savedReadOnly = new HashSet<string>(set.ReadOnlyFilePaths, StringComparer.OrdinalIgnoreCase);
         await RunSceneOperationAsync(true, "Loading recent levels", async token =>
         {
@@ -237,9 +266,10 @@ public partial class LevelEditor
             {
                 savedView = current.ViewState;
                 savedCamera = current.Camera;
+                savedVisibility = current.Visibility;
                 savedReadOnly = new HashSet<string>(current.ReadOnlyFilePaths, StringComparer.OrdinalIgnoreCase);
             }
-            pendingRecentCamera = savedCamera;
+            pendingRecentSet = new RecentFileSet { Camera = savedCamera, Visibility = savedVisibility, ViewState = savedView };
             try
             {
                 for (int i = 0; i < paths.Length; i++)
@@ -251,9 +281,11 @@ public partial class LevelEditor
                 }
                 token.ThrowIfCancellationRequested();
                 ApplyViewState(savedView);
+                // The shared visibility record takes precedence over older fork view settings.
+                SetStartingVisibility();
                 RecordCurrentFilesAsRecent();
             }
-            finally { pendingRecentCamera = null; }
+            finally { pendingRecentSet = null; }
         });
     }
     private void PersistCurrentRecentViewState()
@@ -279,6 +311,7 @@ public partial class LevelEditor
         existing.ReadOnlyFilePaths = OpenFiles.Where(f => f.IsMarkedReadOnly).Select(f => f.FilePath).ToList();
         existing.ViewState = CaptureCurrentViewState();
         existing.Camera = CaptureRecentCamera();
+        existing.Visibility = CaptureRecentVisibility();
         SaveRecentSets();
     }
 
@@ -297,6 +330,7 @@ public partial class LevelEditor
             ShowStageNodes = ShowStageNodes,
             ShowStageCameras = ShowStageCameras,
             ShowCollision = ShowCollision,
+            ShowHidden = ShowHidden,
             RenderDistance = RenderDistance,
             CategoryVisibility = RenderContext.CaptureCategoryVisibility()
         };
@@ -317,6 +351,7 @@ public partial class LevelEditor
         ShowStageNodes = viewState.ShowStageNodes;
         ShowStageCameras = viewState.ShowStageCameras;
         ShowCollision = viewState.ShowCollision;
+        ShowHidden = viewState.ShowHidden;
         RenderDistance = viewState.RenderDistance;
         RenderContext.RestoreCategoryVisibility(viewState.CategoryVisibility);
         // Old numeric Visible Set Only (3) is ignored. Old saved filters must not hide actors.

@@ -18,6 +18,11 @@ public interface IActorEditorContext
 
     /// <summary>The stage skeleton was refreshed; marker lists and the selected marker may have changed.</summary>
     void OnStageMarkersRefreshed(BioStageActorProxy stage) { }
+    /// <summary>An actor's bHidden was edited (<see cref="ActorProxy.HiddenInGame"/>), already applied as one undo step</summary>
+    void OnActorHiddenEdited(IUndoAction action) { }
+
+    /// <summary>An actor's uncommitted bHidden changed, by an edit or an undo step</summary>
+    void OnActorHiddenChanged(ActorProxy actor) { }
 
     /// <summary>A mesh component's pending lighting settings changed.</summary>
     void OnActorLightingEdited(MeshComponentProxy mesh, ActorLightingSettings before, ActorLightingSettings after) { }

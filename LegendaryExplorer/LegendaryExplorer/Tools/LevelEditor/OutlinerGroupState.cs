@@ -22,7 +22,7 @@ public sealed class OutlinerCategoryState(string name) : NotifyPropertyChangedBa
 {
     public string Name { get; } = name;
 
-    private bool _isVisible = name is not ("Data" or "Unsupported");
+    private bool _isVisible = OutlinerCategories.IsVisibleByDefault(name);
     public bool IsVisible
     {
         get => _isVisible;

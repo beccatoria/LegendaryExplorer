@@ -71,6 +71,8 @@ public abstract class MeshComponentProxy : PrimitiveComponentProxy
         ActorPropertyName ??= value.ActorPropertyName;
         lighting = value;
         lighting.Rebind(this);
+        //(its pending edits are now in the properties it's drawn with)
+        ReadHiddenGame();
     }
 
     /// <summary>
