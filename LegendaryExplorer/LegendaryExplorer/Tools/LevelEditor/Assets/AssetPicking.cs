@@ -6,6 +6,7 @@ using LegendaryExplorer.Tools.AssetDatabase;
 using LegendaryExplorer.Tools.LevelEditor.Scene3D;
 using LegendaryExplorer.Tools.MaterialEditor;
 using LegendaryExplorerCore.Packages;
+using LegendaryExplorerCore.Unreal.BinaryConverters;
 using LegendaryExplorerCore.Unreal.ObjectInfo;
 
 namespace LegendaryExplorer.Tools.LevelEditor;
@@ -32,6 +33,9 @@ public sealed record AssetPickRequest(string Title, IMEPackage Destination, Asse
     /// localized file's FaceFX lines go with, which has the FaceFX assets and meshes they're played on
     /// </summary>
     public string RelatedFile { get; init; }
+    /// <summary>Offer facial profiles, head-first sorting and read-only package browsing for the FaceFX preview.</summary>
+    public bool FaceFXPreview { get; init; }
+    public FaceFXAsset PreviewFaceFXAsset { get; init; }
 }
 
 /// <summary>
@@ -41,6 +45,8 @@ public sealed record AssetPickRequest(string Title, IMEPackage Destination, Asse
 public sealed class AssetChoice
 {
     public string Name { get; private init; }
+    private string displayName;
+    public string DisplayName { get => displayName ?? Name; internal set => displayName = value; }
     public string InstancedFullPath { get; private init; }
     public AssetOrigin Origin { get; private init; }
     /// <summary>"In this file", "In file name" (the related file), "Base game", "DLC: name" or "Mod: folder"</summary>
@@ -70,7 +76,7 @@ public sealed class AssetChoice
 
     private static AssetChoice Create(string name, string path, AssetOrigin origin, string label, IEntry entry, AssetCopy copy, IndexedAsset indexed, string fileName) => new()
     {
-        Name = name, InstancedFullPath = path, Origin = origin, SourceLabel = label, Entry = entry, Copy = copy, Indexed = indexed,
+        Name = name, DisplayName = name, InstancedFullPath = path, Origin = origin, SourceLabel = label, Entry = entry, Copy = copy, Indexed = indexed,
         SearchText = $"{path} {label} {fileName}"
     };
 }
@@ -156,6 +162,21 @@ public static class AssetPicking
             .Select(e => AssetChoice.InRelatedFile(e, file, null)));
     }
 
+    /// <summary>Assets in an explicitly browsed preview package, including paths also present in other packages. No database or package is changed.</summary>
+    public static List<AssetChoice> InPreviewPackage(AssetPickRequest request, string filePath, PackageCache cache)
+    {
+        if (!request.OnlyRead) throw new InvalidOperationException("Manual preview browsing must be read-only.");
+        if (!string.IsNullOrEmpty(request.Destination.FilePath)
+            && string.Equals(Path.GetFullPath(filePath), Path.GetFullPath(request.Destination.FilePath), StringComparison.OrdinalIgnoreCase))
+            return InFile(request.Destination, request.Kind, cache);
+        var package = cache.GetCachedPackage(filePath) ?? throw new FileNotFoundException("The package couldn't be opened.", filePath);
+        if (package.Game != request.Destination.Game)
+            throw new InvalidOperationException($"Choose a {request.Destination.Game} package; this file is for {package.Game}.");
+        var file = new IndexedFile(filePath, AssetOrigin.RelatedFile, Path.GetFileName(filePath));
+        return ByName(package.Exports.Where(e => !e.IsDefaultObject && IsChoice(request.Kind, e, cache))
+            .Select(e => AssetChoice.InRelatedFile(e, file, null)));
+    }
+
     private static bool IsChoice(AssetKind kind, IEntry entry, PackageCache cache) => !IsHiddenTexture(kind, entry.ClassName) && entry.IsA(ClassOf(kind))
         && !IsEffectsVariant(kind, entry) && ProblemOf(kind, entry, cache) is null;
 
@@ -185,7 +206,8 @@ public static class AssetPicking
     public static IEnumerable<AssetChoice> Search(IEnumerable<AssetChoice> choices, string query)
     {
         string[] words = (query ?? "").Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
-        return words.Length == 0 ? choices : choices.Where(c => words.All(w => c.SearchText.Contains(w, StringComparison.OrdinalIgnoreCase)));
+        return words.Length == 0 ? choices : choices.Where(c => words.All(w => c.SearchText.Contains(w, StringComparison.OrdinalIgnoreCase)
+            || c.DisplayName.Contains(w, StringComparison.OrdinalIgnoreCase)));
     }
 
     /// <summary>

@@ -53,7 +53,7 @@
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                         <TextBlock Text="{Binding InstancedFullPath}" Foreground="{StaticResource EditorMuted}" FontSize="11" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                     <Border Grid.Column="1" Style="{StaticResource SourceBadge}" Margin="8,0,0,0" VerticalAlignment="Center">
@@ -77,12 +77,24 @@
             <xctk:WatermarkTextBox x:Name="SearchBox" Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" PreviewKeyDown="SearchBox_PreviewKeyDown"
                                    Watermark="Search by name, path, package, source or file"/>
         </DockPanel>
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,8,0,0"
+                    Visibility="{Binding IsFaceFXProfilePick, Converter={StaticResource BoolToVisibilityConverter}}">
+            <RadioButton Content="Profiles" GroupName="FaceFXProfiles" Style="{StaticResource ViewOption}" IsChecked="{Binding ShowStandardProfiles}"/>
+            <RadioButton Content="All assets" GroupName="FaceFXProfiles" Style="{StaticResource ViewOption}" Margin="4,0,0,0" IsChecked="{Binding ShowAllFaceFXAssets}"/>
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding PreviewPickerHint}" TextWrapping="Wrap" Foreground="{StaticResource EditorMuted}" Margin="0,6,0,0"
+                   Visibility="{Binding CanBrowsePackage, Converter={StaticResource BoolToVisibilityConverter}}"/>
         <DockPanel DockPanel.Dock="Top" Margin="0,6,0,6" LastChildFill="True">
+            <Button DockPanel.Dock="Right" Content="Browse package…" Margin="8,0,0,0" Click="BrowsePackage_Click"
+                    IsEnabled="{Binding CanStartPackageBrowse}" Visibility="{Binding CanBrowsePackage, Converter={StaticResource BoolToVisibilityConverter}}"
+                    ToolTip="Choose a package directly, including files absent from the asset database"/>
             <Button DockPanel.Dock="Right" Content="Open Asset Database" Margin="8,0,0,0" Click="OpenAssetDatabase_Click"
                     Visibility="{Binding CanOpenDatabase, Converter={StaticResource BoolToVisibilityConverter}}"
                     ToolTip="Build or rebuild the game's asset database there, then pick again"/>
             <TextBlock Text="{Binding Status}" Foreground="{StaticResource EditorMuted}" TextWrapping="Wrap" VerticalAlignment="Center"/>
         </DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding BrowsedPackageStatus}" TextWrapping="Wrap" Foreground="{StaticResource EditorMuted}" Margin="0,0,0,6"
+                   Visibility="{Binding BrowsedPackageStatus, Converter={StaticResource NullVisibilityConverter}}"/>
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
             <Button Content="Use" MinWidth="80" IsDefault="True" Click="Use_Click" IsEnabled="{Binding CanUse, Converter={StaticResource BoolEnabledConverter}}"/>
             <Button Content="Cancel" MinWidth="80" Margin="8,0,0,0" IsCancel="True"/>

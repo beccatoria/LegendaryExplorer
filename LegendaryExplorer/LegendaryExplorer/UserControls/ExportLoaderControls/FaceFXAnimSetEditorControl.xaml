@@ -200,18 +200,18 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-                    <TextBlock Text="FaceFxAsset:" Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    <TextBlock Text="Face profile:" Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,4,0"/>
                     <TextBlock Text="{Binding PreviewFxAssetLabel}" Grid.Row="0" Grid.Column="1"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                ToolTip="{Binding PreviewFxAssetLabel}"/>
                     <Button Content="..." Grid.Row="0" Grid.Column="2" Padding="0"
-                            Click="BrowseFxAsset_Click"/>
-                    <TextBlock Text="Mesh:" Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                            Click="BrowseFxAsset_Click" ToolTip="Choose a standard facial profile, browse all FaceFX assets, or open a package directly"/>
+                    <TextBlock Text="Head mesh:" Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,4,0"/>
                     <TextBlock Text="{Binding PreviewSkelMeshLabel}" Grid.Row="1" Grid.Column="1"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                ToolTip="{Binding PreviewSkelMeshLabel}"/>
                     <Button Content="..." Grid.Row="1" Grid.Column="2" Padding="0"
-                            Click="BrowseSkelMesh_Click"/>
+                            Click="BrowseSkelMesh_Click" ToolTip="Choose the head to animate, or browse to a package containing it"/>
                 </Grid>
                 <sharedToolControls:AnimationPreviewControl x:Name="animPreview"/>
             </DockPanel>

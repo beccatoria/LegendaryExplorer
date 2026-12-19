@@ -24,8 +24,7 @@ internal static class LevelEditorTestHost
                 try
                 {
                     var application = System.Windows.Application.Current ?? new System.Windows.Application();
-                    application.Resources = (System.Windows.ResourceDictionary)System.Windows.Application.LoadComponent(
-                        new Uri("/LegendaryExplorer;component/AppResources.xaml", UriKind.Relative));
+                    application.Resources = TestApplicationResources.Load();
                     editor = new EditorWindow(false, (description, exception) => throw new InvalidOperationException(description, exception), persistRecentSets: false);
                     await test(editor);
                 }

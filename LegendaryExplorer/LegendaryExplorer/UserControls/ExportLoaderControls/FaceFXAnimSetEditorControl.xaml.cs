@@ -4,6 +4,7 @@ using LegendaryExplorer.Misc;
 using LegendaryExplorer.Resources;
 using LegendaryExplorer.SharedUI;
 using LegendaryExplorer.Tools.AssetDatabase;
+using LegendaryExplorer.Tools.FaceFXEditor;
 using LegendaryExplorer.Tools.LevelEditor;
 using LegendaryExplorer.Tools.TlkManagerNS;
 using LegendaryExplorer.UserControls.SharedToolControls;
@@ -361,33 +362,23 @@ namespace LegendaryExplorer.UserControls.ExportLoaderControls
         #endregion
 
         private void BrowseFxAsset_Click(object sender, RoutedEventArgs e) =>
-            PickPreviewAsset("FaceFxAsset for the animation preview", AssetKind.FaceFXAsset, (export, label) =>
+            PickPreviewAsset("Face profile for the animation preview", AssetKind.FaceFXAsset, (export, label) =>
             {
                 _fxActorForPreview = export.GetBinaryData<FaceFXAsset>();
-                PreviewFxAssetLabel = label;
+                PreviewFxAssetLabel = FaceFXPreviewAssets.StandardProfileLabel(export.ObjectNameString) is { } profile ? $"{profile} — {label}" : label;
                 UpdateAnimationPreview();
             });
 
         private void BrowseSkelMesh_Click(object sender, RoutedEventArgs e)
         {
-            //with a FaceFxAsset, only meshes with at least as many bones as it drives: that rules out props cheaply, without opening them
-            int bones = _fxActorForPreview is null ? 0 : BonesDriven(_fxActorForPreview);
-            PickPreviewAsset(bones > 0 ? $"Head mesh for {PreviewFxAssetLabel} (at least {bones} bones)" : "Head mesh for the animation preview",
+            PickPreviewAsset("Head mesh for the animation preview",
                 AssetKind.SkeletalMesh, (export, label) =>
                 {
                     animPreview?.LoadSkeletalMesh(export);
                     PreviewSkelMeshLabel = label;
                     UpdateAnimationPreview();
-                }, bones > 0 ? choice => HasEnoughBones(choice, bones) : null);
+                });
         }
-
-        /// <summary>How many bones a FaceFxAsset's animations drive (its reference bones), which the mesh they're played on has to have</summary>
-        internal static int BonesDriven(FaceFXAsset fxAsset) => fxAsset.RefBones?.Select(b => b.RefBone.BoneName).Distinct().Count() ?? 0;
-
-        /// <summary>
-        /// Whether a skeletal mesh choice may have <paramref name="bones"/> bones, as far as the asset database knows: one it has no record of is kept
-        /// </summary>
-        internal static bool HasEnoughBones(AssetChoice choice, int bones) => choice.Indexed?.BoneCount is not { } count || count >= bones;
 
         //the games whose missing or outdated asset database the user declined to rebuild, which pickers don't ask about again
         private readonly HashSet<MEGame> declinedAssetDatabasePrompts = [];
@@ -397,11 +388,15 @@ namespace LegendaryExplorer.UserControls.ExportLoaderControls
         /// its game, then reads it with <paramref name="read"/>, given the export and a label for it. Another file's is read from that file, which is open
         /// only while it's read
         /// </summary>
-        private void PickPreviewAsset(string title, AssetKind kind, Action<ExportEntry, string> read, Func<AssetChoice, bool> filter = null)
+        private void PickPreviewAsset(string title, AssetKind kind, Action<ExportEntry, string> read)
         {
             if (Pcc is null) return;
             var reference = AssetPickerWindow.Pick(Window.GetWindow(this), declinedAssetDatabasePrompts,
-                new AssetPickRequest(title, Pcc, kind) { OnlyRead = true, RelatedFile = NonLocalizedFile(Pcc.FilePath, Pcc.Game), Filter = filter }, chosen => chosen);
+                new AssetPickRequest(title, Pcc, kind)
+                {
+                    OnlyRead = true, FaceFXPreview = true, PreviewFaceFXAsset = _fxActorForPreview,
+                    RelatedFile = NonLocalizedFile(Pcc.FilePath, Pcc.Game)
+                }, chosen => chosen);
             if (reference is null) return;
             using var cache = new PackageCache();
             var export = reference.Find(cache) switch

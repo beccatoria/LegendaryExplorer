@@ -259,7 +259,7 @@ public partial class AssetPickerWindow : TrackingNotifyPropertyChangedWindowBase
         {
             Status = $"{inThisFile} {load.Problem} Build it in the Asset Database window to pick from the whole game.";
             CanOpenDatabase = true;
-            if (!declinedDatabasePrompts.Contains(game))
+            if (!CanBrowsePackage && !declinedDatabasePrompts.Contains(game))
             {
                 var answer = MessageBox.Show(this, $"{load.Problem}\n\n" +
                     $"Until it's rebuilt, asset pickers list only the file's own assets. OK opens the Asset Database so you can rebuild the DB. Cancel prevents asking again about {game}'s database in this session.", "Asset database", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
@@ -273,7 +273,7 @@ public partial class AssetPickerWindow : TrackingNotifyPropertyChangedWindowBase
     {
         searchTimer.Stop();
         var current = selected;
-        VisibleChoices = AssetPicking.Search(choices, query).Where(choice => request.Filter?.Invoke(choice) ?? true).ToList();
+        VisibleChoices = AssetPicking.Search(PreviewChoices(), query).Where(choice => request.Filter?.Invoke(choice) ?? true).ToList();
         //a search narrowed to a few is shown with its folders open
         FolderRoots = showFolders ? AssetFolder.Build(VisibleChoices, expanded: query.Trim().Length > 0 && VisibleChoices.Count <= 200) : [];
         //a choice remade when the catalog loaded is the same asset
@@ -303,11 +303,18 @@ public partial class AssetPickerWindow : TrackingNotifyPropertyChangedWindowBase
         }
         PreviewNote = "Opening…";
         ResolvedAssetChoice resolved;
+        string faceFXDetails = null;
         try
         {
             //moving through the list with the arrow keys opens only where it stops
             await Task.Delay(100, cancellation.Token);
-            resolved = await preview.ReadPackages(cache => AssetPicking.Resolve(choice, request, cache));
+            var opened = await preview.ReadPackages(cache =>
+            {
+                var result = AssetPicking.Resolve(choice, request, cache);
+                return (Choice: result, Details: FaceFXDetails(result.Export));
+            });
+            resolved = opened.Choice;
+            faceFXDetails = opened.Details;
         }
         catch (OperationCanceledException)
         {
@@ -319,6 +326,7 @@ public partial class AssetPickerWindow : TrackingNotifyPropertyChangedWindowBase
         }
         if (cancellation.IsCancellationRequested || closed) return;
         SelectedDetails = Details(choice, resolved.Export);
+        if (faceFXDetails is not null) SelectedDetails += "\n" + faceFXDetails;
         SelectedProblem = resolved.Problem;
         SetMissingUsage(resolved.MissingUsage);
         CanUse = resolved.Problem is null || resolved.MissingUsage is not null;
@@ -352,7 +360,8 @@ public partial class AssetPickerWindow : TrackingNotifyPropertyChangedWindowBase
                 PreviewNote = "The Level Editor doesn't draw particle systems, so there's no preview.";
                 break;
             default:
-                PreviewNote = $"There's no preview of {Noun(2)}.";
+                PreviewNote = IsFaceFXProfilePick ? "This is a facial animation profile. Choose it, then select a head mesh in the FaceFX editor to see the animation."
+                    : $"There's no preview of {Noun(2)}.";
                 break;
         }
     }
@@ -372,6 +381,7 @@ public partial class AssetPickerWindow : TrackingNotifyPropertyChangedWindowBase
             _ when choice.Origin is AssetOrigin.RelatedFile => $"From {choice.Copy.File.FileName}",
             _ => $"From {choice.Copy.File.FileName} ({choice.SourceLabel})"
         });
+        if (request.FaceFXPreview && choice.Entry is null) lines.Add(choice.Copy.File.FilePath);
         if (choice.Entry is null && !request.OnlyRead)
         {
             lines.Add(AssetPackage.IsNeeded(AssetReference.InFile(choice.Copy.File.FilePath, choice.InstancedFullPath), request.Destination)
